@@ -1,0 +1,218 @@
+import axios from "axios";
+import { toast } from "sonner";
+import {
+  AdminUserType,
+  ApiErrorResponse,
+  ApiResponse,
+  ApplyLeavePayload,
+  ApplyLeaveResponseType,
+  AssignableRoleType,
+  AssignRoleResponseType,
+  EmployeeLeavesApiType,
+  GetMeApiType,
+  LoginApiResponseType,
+  LoginPayload,
+  ManagerLeaveActionResponseType,
+  ManagerLeavesApiType,
+  RegisterApiResponseType,
+  RegisterPayload,
+  VerifyOtpResponseType,
+} from "@/types/api";
+
+const api = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api",
+  headers: {
+    "Content-Type": "application/json",
+  },
+  withCredentials: true,
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
+    if (axios.isAxiosError(error) && process.env.NODE_ENV !== "production") {
+      console.warn(
+        `[API Error] ${error.config?.method?.toUpperCase()} ${error.config?.url} -> ${error.response?.status || "Network Error"}:`,
+        error.response?.data?.message || error.message,
+      );
+    }
+
+    const requestUrl = error.config?.url || "";
+    if (error.response?.status === 401 && !requestUrl.includes("/auth/me/")) {
+      toast.error("Please login again to continue.");
+    }
+
+    const fallback: ApiErrorResponse = {
+      success: false,
+      message: error.message || "Network error occurred",
+      errors: null,
+    };
+
+    return Promise.reject(error.response?.data ?? fallback);
+  },
+);
+
+export function getApiErrorMessage(
+  error: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
+  if (!error || typeof error !== "object") {
+    return fallback;
+  }
+
+  const err = error as Partial<ApiErrorResponse>;
+  if (err.errors && typeof err.errors === "object") {
+    const firstKey = Object.keys(err.errors)[0];
+    const firstMessages = firstKey ? err.errors[firstKey] : undefined;
+    if (Array.isArray(firstMessages) && firstMessages.length > 0) {
+      return firstMessages[0];
+    }
+  }
+
+  if (typeof err.message === "string" && err.message.trim().length > 0) {
+    return err.message;
+  }
+
+  return fallback;
+}
+
+// Auth APIs
+export const registerApi = async (
+  payload: RegisterPayload,
+): Promise<ApiResponse<RegisterApiResponseType>> => {
+  const response = await api.post<ApiResponse<RegisterApiResponseType>>(
+    "/auth/register/",
+    payload,
+  );
+  return response.data;
+};
+
+export const loginApi = async (
+  payload: LoginPayload,
+): Promise<ApiResponse<LoginApiResponseType>> => {
+  const response = await api.post<ApiResponse<LoginApiResponseType>>(
+    "/auth/login/",
+    payload,
+  );
+  return response.data;
+};
+
+export const getMeApi = async (): Promise<ApiResponse<GetMeApiType>> => {
+  const response = await api.get<ApiResponse<GetMeApiType>>("/auth/me/");
+  return response.data;
+};
+
+export const logoutApi = async (): Promise<ApiResponse<null>> => {
+  const response = await api.post<ApiResponse<null>>("/auth/logout/");
+  return response.data;
+};
+
+export const forgotPasswordApi = async (
+  email: string,
+): Promise<ApiResponse<null>> => {
+  const response = await api.post<ApiResponse<null>>("/auth/forgot-password/", {
+    email,
+  });
+  return response.data;
+};
+
+export const verifyOtpApi = async ({
+  email,
+  otp,
+}: {
+  email: string;
+  otp: string | number;
+}): Promise<ApiResponse<VerifyOtpResponseType>> => {
+  const response = await api.post<ApiResponse<VerifyOtpResponseType>>(
+    "/auth/verify-otp/",
+    { email, otp: Number(otp) },
+  );
+  return response.data;
+};
+
+export const resetPasswordApi = async ({
+  token,
+  new_password,
+}: {
+  token: string;
+  new_password: string;
+}): Promise<ApiResponse<null>> => {
+  const response = await api.post<ApiResponse<null>>("/auth/reset-password/", {
+    token,
+    new_password,
+  });
+  return response.data;
+};
+
+// Admin APIs
+export const getAllUsersApi = async (): Promise<
+  ApiResponse<AdminUserType[]>
+> => {
+  const response = await api.get<ApiResponse<AdminUserType[]>>("/admin/users/");
+  return response.data;
+};
+
+export const assignRoleApi = async (
+  userId: number,
+  role: AssignableRoleType,
+): Promise<ApiResponse<AssignRoleResponseType>> => {
+  const response = await api.post<ApiResponse<AssignRoleResponseType>>(
+    `/admin/users/${userId}/role/`,
+    { role },
+  );
+  return response.data;
+};
+
+// Employee APIs
+export const getEmployeeLeavesApi = async (): Promise<
+  ApiResponse<EmployeeLeavesApiType>
+> => {
+  const response =
+    await api.get<ApiResponse<EmployeeLeavesApiType>>("/employee/leave/");
+  return response.data;
+};
+
+export const applyLeaveApi = async (
+  payload: ApplyLeavePayload,
+): Promise<ApiResponse<ApplyLeaveResponseType>> => {
+  const response = await api.post<ApiResponse<ApplyLeaveResponseType>>(
+    "/employee/leave/",
+    payload,
+  );
+  return response.data;
+};
+
+// Manager APIs
+export const getManagerLeavesApi = async (): Promise<
+  ApiResponse<ManagerLeavesApiType>
+> => {
+  const response =
+    await api.get<ApiResponse<ManagerLeavesApiType>>("/manager/leave/");
+  return response.data;
+};
+
+export const ManagerAllLeavesApi = getManagerLeavesApi;
+
+export const approveLeaveApi = async (
+  leaveId: number,
+): Promise<ApiResponse<ManagerLeaveActionResponseType>> => {
+  const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
+    `/manager/leave/${leaveId}/approve/`,
+  );
+  return response.data;
+};
+
+export const rejectLeaveApi = async (
+  leaveId: number,
+  rejection_reason: string,
+): Promise<ApiResponse<ManagerLeaveActionResponseType>> => {
+  const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
+    `/manager/leave/${leaveId}/reject/`,
+    { rejection_reason },
+  );
+  return response.data;
+};

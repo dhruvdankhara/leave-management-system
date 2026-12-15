@@ -1,0 +1,146 @@
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+}
+
+export interface ApiErrorResponse {
+  success: false;
+  message: string;
+  errors?: Record<string, string[]> | null;
+}
+
+export type RoleType = "SUPER_ADMIN" | "MANAGER" | "EMPLOYEE";
+export type AssignableRoleType = "MANAGER" | "EMPLOYEE";
+export type LeaveType = "SICK_LEAVE" | "CASUAL_LEAVE";
+export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+
+export interface AuthUserType {
+  id: number;
+  name: string;
+  email: string;
+  role: RoleType | string;
+  is_active?: boolean;
+}
+
+export interface GetMeApiType {
+  user: AuthUserType;
+}
+
+export interface RegisterPayload {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface RegisterApiResponseType {
+  user: {
+    email: string;
+    name: string;
+    role: string;
+    is_active: boolean;
+  };
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface LoginApiResponseType {
+  token: string;
+  user: AuthUserType;
+}
+
+export interface VerifyOtpResponseType {
+  token: string;
+}
+
+export interface AdminUserType {
+  id: number;
+  name: string;
+  email: string;
+  role: RoleType | string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssignRoleResponseType {
+  id: number;
+  role: AssignableRoleType | string;
+}
+
+export interface EmployeeLeaveType {
+  id: number;
+  description: string;
+  leave_type: LeaveType | string;
+  start_date: string;
+  end_date: string;
+  duration: number;
+  status: LeaveStatus | string;
+  created_at: string;
+}
+
+export interface EmployeeLeavesApiType {
+  leaves: EmployeeLeaveType[];
+}
+
+export interface ApplyLeavePayload {
+  description: string;
+  leave_type: LeaveType | string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface ApplyLeaveResponseType {
+  leave: EmployeeLeaveType & {
+    user_id: number;
+  };
+}
+
+export interface ManagerLeaveType {
+  id: number;
+  user: {
+    id: number;
+    name: string;
+    email: string;
+  };
+  description: string;
+  leave_type: LeaveType | string;
+  start_date: string;
+  end_date: string;
+  duration: number;
+  status: LeaveStatus | string;
+  rejection_reason: string | null;
+  reviewed_by: {
+    id: number;
+    name: string;
+  } | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ManagerLeavesApiType {
+  leaves: ManagerLeaveType[];
+}
+
+export interface ManagerLeaveActionResponseType {
+  leave: {
+    id: number;
+    user_id: number;
+    description: string;
+    leave_type: LeaveType | string;
+    start_date: string;
+    end_date: string;
+    duration: number;
+    status: LeaveStatus | string;
+    reviewed_by: number;
+    reviewed_at: string;
+    rejection_reason?: string;
+    created_at: string;
+  };
+}
+
+export type LeavesType = ManagerLeaveType;

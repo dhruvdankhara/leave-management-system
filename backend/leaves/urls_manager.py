@@ -1,0 +1,10 @@
+from django.urls import path
+from leaves.views.manager_views import ManagerLeavesView, ApproveLeavesView, RejectLeaveView
+
+urlpatterns = [
+    path('leave/', ManagerLeavesView.as_view(), name='apply_leave'),
+    path('leave/<int:leave_id>/approve/',
+         ApproveLeavesView.as_view(), name='approve_leave'),
+    path('leave/<int:leave_id>/reject/',
+         RejectLeaveView.as_view(), name='reject_leave'),
+]
