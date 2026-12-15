@@ -6,7 +6,7 @@ from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
 from accounts.utils import APIResponse
 from leaves.models import Leave
-from django.db.models import Q, Sum
+from django.db.models import Count, Q
 
 
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
@@ -147,4 +147,33 @@ class RejectLeaveView(View):
             HTTPStatus.OK,
             "Leave rejected successfully",
             response_data
+        )
+
+
+@method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
+class ManagerDashboardView(View):
+    def get(self, request):
+        today = timezone.localdate()
+
+        counts = Leave.objects.aggregate(
+            pending_requests=Count(
+                "id", filter=Q(status=Leave.LeaveStatus.PENDING)),
+            approved_today=Count(
+                "id",
+                filter=Q(
+                    status=Leave.LeaveStatus.APPROVED,
+                    reviewed_at__date=today,
+                ),
+            ),
+        )
+        total_employees = User.objects.filter(role=User.Role.EMPLOYEE).count()
+
+        return APIResponse.success(
+            HTTPStatus.OK,
+            "Manager dashboard fetched successfully",
+            {
+                "pending_requests": counts["pending_requests"],
+                "approved_today": counts["approved_today"],
+                "total_employees": total_employees,
+            },
         )

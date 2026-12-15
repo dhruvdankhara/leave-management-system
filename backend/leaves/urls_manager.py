@@ -1,5 +1,10 @@
 from django.urls import path
-from leaves.views.manager_views import ManagerLeavesView, ApproveLeavesView, RejectLeaveView
+from leaves.views.manager_views import (
+    ApproveLeavesView,
+    ManagerDashboardView,
+    ManagerLeavesView,
+    RejectLeaveView,
+)
 
 urlpatterns = [
     path('leave/', ManagerLeavesView.as_view(), name='apply_leave'),
@@ -7,4 +12,5 @@ urlpatterns = [
          ApproveLeavesView.as_view(), name='approve_leave'),
     path('leave/<int:leave_id>/reject/',
          RejectLeaveView.as_view(), name='reject_leave'),
+    path('dashboard/', ManagerDashboardView.as_view(), name='manager_dashboard'),
 ]

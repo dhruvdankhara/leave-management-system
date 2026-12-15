@@ -1,7 +1,8 @@
 from django import forms
 from django.utils import timezone
 from leaves.models import Leave
-from django.db.models import Q, Sum
+from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
+from django.db.models import Q
 
 
 class ApplyLeaveForm(forms.Form):
@@ -61,15 +62,11 @@ class ApplyLeaveForm(forms.Form):
                 self.add_error("end_date",
                                "End date cannot be earllier than start date.")
 
-        leaves_count = Leave.objects.filter(
-            Q(user_id=self.user) &
-            Q(start_date__year=timezone.localdate().year) &
-            Q(status=Leave.LeaveStatus.APPROVED)
-        ).aggregate(Sum("duration")).get("duration__sum") or 0
+        leaves_count = get_used_annual_leaves(self.user)
 
-        if leaves_count >= 20:
+        if leaves_count >= ANNUAL_LEAVE_LIMIT:
             self.add_error(
-                "start_date", "You have already used your 20 annual leaves.")
+                "start_date", f"You have already used your {ANNUAL_LEAVE_LIMIT} annual leaves.")
 
         existing_leaves = Leave.objects.filter(
             Q(user_id=self.user) &

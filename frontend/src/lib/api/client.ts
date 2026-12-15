@@ -8,10 +8,13 @@ import {
   ApplyLeaveResponseType,
   AssignableRoleType,
   AssignRoleResponseType,
+  CancelLeaveResponseType,
+  EmployeeDashboardType,
   EmployeeLeavesApiType,
   GetMeApiType,
   LoginApiResponseType,
   LoginPayload,
+  ManagerDashboardType,
   ManagerLeaveActionResponseType,
   ManagerLeavesApiType,
   RegisterApiResponseType,
@@ -186,6 +189,24 @@ export const applyLeaveApi = async (
   return response.data;
 };
 
+export const cancelLeaveApi = async (
+  leaveId: number,
+): Promise<ApiResponse<CancelLeaveResponseType>> => {
+  const response = await api.post<ApiResponse<CancelLeaveResponseType>>(
+    `/employee/leaves/${leaveId}/cancel/`,
+  );
+  return response.data;
+};
+
+export const getEmployeeDashboardApi = async (): Promise<
+  ApiResponse<EmployeeDashboardType>
+> => {
+  const response = await api.get<ApiResponse<EmployeeDashboardType>>(
+    "/employee/dashboard/",
+  );
+  return response.data;
+};
+
 // Manager APIs
 export const getManagerLeavesApi = async (): Promise<
   ApiResponse<ManagerLeavesApiType>
@@ -213,6 +234,15 @@ export const rejectLeaveApi = async (
   const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
     `/manager/leave/${leaveId}/reject/`,
     { rejection_reason },
+  );
+  return response.data;
+};
+
+export const getManagerDashboardApi = async (): Promise<
+  ApiResponse<ManagerDashboardType>
+> => {
+  const response = await api.get<ApiResponse<ManagerDashboardType>>(
+    "/manager/dashboard/",
   );
   return response.data;
 };

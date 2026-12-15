@@ -1,6 +1,9 @@
 from django.urls import path
-from leaves.views.employee_views import ApplyLeaveView
+from leaves.views.employee_views import ApplyLeaveView, CancelLeaveView, EmployeeDashboardView
 
 urlpatterns = [
     path('leave/', ApplyLeaveView.as_view(), name='apply_leave'),
+    path('leaves/<int:leave_id>/cancel/',
+         CancelLeaveView.as_view(), name='cancel_leave'),
+    path('dashboard/', EmployeeDashboardView.as_view(), name='employee_dashboard'),
 ]

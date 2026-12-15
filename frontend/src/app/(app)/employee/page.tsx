@@ -8,6 +8,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -37,11 +38,17 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   applyLeaveApi,
+  cancelLeaveApi,
   getApiErrorMessage,
+  getEmployeeDashboardApi,
   getEmployeeLeavesApi,
 } from "@/lib/api/client";
 import { formatDisplayDate, formatLeaveStatusLabel } from "@/lib/leave-utils";
-import { EmployeeLeaveType, LeaveType } from "@/types/api";
+import {
+  EmployeeDashboardType,
+  EmployeeLeaveType,
+  LeaveType,
+} from "@/types/api";
 import { LEAVE_STATUS, LEAVE_TYPE, ROLE } from "@/types/constrains";
 
 function getTodayDateString(): string {
@@ -54,6 +61,9 @@ function getTodayDateString(): string {
 
 export default function EmployeePage() {
   const [leaves, setLeaves] = useState<EmployeeLeaveType[]>([]);
+  const [dashboard, setDashboard] = useState<EmployeeDashboardType | null>(
+    null,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
@@ -67,13 +77,22 @@ export default function EmployeePage() {
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [cancelTarget, setCancelTarget] = useState<EmployeeLeaveType | null>(
+    null,
+  );
+  const [isCancelling, setIsCancelling] = useState(false);
+
   const todayStr = getTodayDateString();
 
   async function fetchLeaves() {
     setIsLoading(true);
     try {
-      const response = await getEmployeeLeavesApi();
-      setLeaves(response.data?.leaves);
+      const [leavesResponse, dashboardResponse] = await Promise.all([
+        getEmployeeLeavesApi(),
+        getEmployeeDashboardApi(),
+      ]);
+      setLeaves(leavesResponse.data?.leaves);
+      setDashboard(dashboardResponse.data);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to load leaves"));
     } finally {
@@ -123,6 +142,24 @@ export default function EmployeePage() {
       setFormError(getApiErrorMessage(err, "Could not submit leave request."));
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleCancelLeave() {
+    if (!cancelTarget) return;
+
+    setIsCancelling(true);
+    try {
+      const response = await cancelLeaveApi(cancelTarget.id);
+      if (response.success) {
+        toast.success(response.message || "Leave cancelled successfully.");
+        setCancelTarget(null);
+        await fetchLeaves();
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not cancel leave request."));
+    } finally {
+      setIsCancelling(false);
     }
   }
 
@@ -253,13 +290,51 @@ export default function EmployeePage() {
           </div>
         </div>
 
-        <div>
+        <div className="grid gap-4 grid-cols-6">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Remaining Leave</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.remaining_leave ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Approved Leaves</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.approved_leaves ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Pending Leaves</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.pending_leaves ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
           <Tabs value={statusFilter} onValueChange={setStatusFilter}>
             <TabsList>
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value={LEAVE_STATUS.PENDING}>Pending</TabsTrigger>
               <TabsTrigger value={LEAVE_STATUS.APPROVED}>Approved</TabsTrigger>
               <TabsTrigger value={LEAVE_STATUS.REJECTED}>Rejected</TabsTrigger>
+              <TabsTrigger value={LEAVE_STATUS.CANCELLED}>
+                Cancelled
+              </TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -278,7 +353,8 @@ export default function EmployeePage() {
                     <TableHead>Duration</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Applied On</TableHead>
+                    <TableHead>Applied On</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -311,8 +387,24 @@ export default function EmployeePage() {
                           {formatLeaveStatusLabel(leave.status)}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell>
                         {formatDisplayDate(leave.created_at)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {leave.status === LEAVE_STATUS.PENDING ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => setCancelTarget(leave)}
+                            disabled={
+                              isCancelling && cancelTarget?.id === leave.id
+                            }
+                          >
+                            Cancel
+                          </Button>
+                        ) : (
+                          <span>—</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -321,6 +413,40 @@ export default function EmployeePage() {
             )}
           </div>
         </div>
+
+        <Dialog
+          open={Boolean(cancelTarget)}
+          onOpenChange={(open) => {
+            if (!open && !isCancelling) {
+              setCancelTarget(null);
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Cancel Leave Request</DialogTitle>
+            </DialogHeader>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCancelTarget(null)}
+                disabled={isCancelling}
+              >
+                Keep
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleCancelLeave}
+                disabled={isCancelling}
+              >
+                {isCancelling ? "Cancelling..." : "Confirm Cancel"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </ProtectedRoute>
   );

@@ -99,6 +99,24 @@ export interface ApplyLeaveResponseType {
   };
 }
 
+export interface CancelLeaveResponseType {
+  leave: EmployeeLeaveType & {
+    user_id: number;
+  };
+}
+
+export interface EmployeeDashboardType {
+  remaining_leave: number;
+  approved_leaves: number;
+  pending_leaves: number;
+}
+
+export interface ManagerDashboardType {
+  pending_requests: number;
+  approved_today: number;
+  total_employees: number;
+}
+
 export interface ManagerLeaveType {
   id: number;
   user: {

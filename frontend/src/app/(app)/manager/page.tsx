@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -28,11 +29,12 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   approveLeaveApi,
   getApiErrorMessage,
+  getManagerDashboardApi,
   getManagerLeavesApi,
   rejectLeaveApi,
 } from "@/lib/api/client";
 import { formatDisplayDate, formatLeaveStatusLabel } from "@/lib/leave-utils";
-import { ManagerLeaveType } from "@/types/api";
+import { ManagerDashboardType, ManagerLeaveType } from "@/types/api";
 import { LEAVE_STATUS, ROLE } from "@/types/constrains";
 import {
   Popover,
@@ -42,11 +44,22 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
+function getStatusBadgeVariant(status: string) {
+  if (status === LEAVE_STATUS.APPROVED) return "default";
+  if (status === LEAVE_STATUS.REJECTED) return "destructive";
+  if (status === LEAVE_STATUS.PENDING) return "secondary";
+  return "outline";
+}
+
 export default function ManagerPage() {
   const [leaves, setLeaves] = useState<ManagerLeaveType[]>([]);
+  const [dashboard, setDashboard] = useState<ManagerDashboardType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [selectedLeave, setSelectedLeave] = useState<ManagerLeaveType | null>(
+    null,
+  );
 
   const [rejectTarget, setRejectTarget] = useState<ManagerLeaveType | null>(
     null,
@@ -58,8 +71,12 @@ export default function ManagerPage() {
   async function fetchLeaves() {
     setIsLoading(true);
     try {
-      const response = await getManagerLeavesApi();
-      setLeaves(response.data?.leaves);
+      const [leavesResponse, dashboardResponse] = await Promise.all([
+        getManagerLeavesApi(),
+        getManagerDashboardApi(),
+      ]);
+      setLeaves(leavesResponse.data?.leaves);
+      setDashboard(dashboardResponse.data);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to fetch leave requests"));
     } finally {
@@ -140,6 +157,41 @@ export default function ManagerPage() {
           </Button>
         </div>
 
+        <div className="grid gap-4 grid-cols-5">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Pending Requests</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.pending_requests ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Approved Today</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.approved_today ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Total Employees</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-2xl font-bold">
+                {isLoading ? "—" : (dashboard?.total_employees ?? 0)}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
         <div>
           <Tabs value={statusFilter} onValueChange={setStatusFilter}>
             <TabsList>
@@ -176,7 +228,15 @@ export default function ManagerPage() {
 
                     return (
                       <TableRow key={leave.id}>
-                        <TableCell className="font-bold">{leave.id}</TableCell>
+                        <TableCell className="font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedLeave(leave)}
+                            className="hover:underline"
+                          >
+                            {leave.id}
+                          </button>
+                        </TableCell>
                         <TableCell>
                           <p className="font-bold">{leave.user.name}</p>
                           <p className="text-xs">{leave.user.email}</p>
@@ -196,17 +256,7 @@ export default function ManagerPage() {
                           <p className="truncate">{leave.description}</p>
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant={
-                              leave.status === LEAVE_STATUS.APPROVED
-                                ? "default"
-                                : leave.status === LEAVE_STATUS.REJECTED
-                                  ? "destructive"
-                                  : leave.status === LEAVE_STATUS.PENDING
-                                    ? "secondary"
-                                    : "outline"
-                            }
-                          >
+                          <Badge variant={getStatusBadgeVariant(leave.status)}>
                             {formatLeaveStatusLabel(leave.status)}
                           </Badge>
                         </TableCell>
@@ -258,6 +308,102 @@ export default function ManagerPage() {
             )}
           </div>
         </div>
+
+        <Dialog
+          open={Boolean(selectedLeave)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedLeave(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Leave Details, id: {selectedLeave?.id}</DialogTitle>
+            </DialogHeader>
+
+            {selectedLeave && (
+              <div className="space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-xs">Name</p>
+                    <p className="font-medium">{selectedLeave.user.name}</p>
+                    <p className="text-xs ">{selectedLeave.user.email}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Status</p>
+                    <Badge
+                      variant={getStatusBadgeVariant(selectedLeave.status)}
+                    >
+                      {formatLeaveStatusLabel(selectedLeave.status)}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Leave Type</p>
+                    <p>
+                      {selectedLeave.leave_type
+                        .split("_")
+                        .join(" ")
+                        .toLowerCase()}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Duration</p>
+                    <p>{selectedLeave.duration} day</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Start Date</p>
+                    <p>{formatDisplayDate(selectedLeave.start_date)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">End Date</p>
+                    <p>{formatDisplayDate(selectedLeave.end_date)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Reviewed By</p>
+                    <p>{selectedLeave.reviewed_by?.name || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Reviewed At</p>
+                    <p>{formatDisplayDate(selectedLeave.reviewed_at)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Applied On</p>
+                    <p>{formatDisplayDate(selectedLeave.created_at)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs ">Updated At</p>
+                    <p>{formatDisplayDate(selectedLeave.updated_at)}</p>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs ">Reason</p>
+                  <p className="whitespace-pre-wrap">
+                    {selectedLeave.description}
+                  </p>
+                </div>
+
+                {selectedLeave.rejection_reason && (
+                  <div>
+                    <p className="text-xs ">Rejection Reason</p>
+                    <p className="whitespace-pre-wrap">
+                      {selectedLeave.rejection_reason}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSelectedLeave(null)}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog
           open={Boolean(rejectTarget)}
