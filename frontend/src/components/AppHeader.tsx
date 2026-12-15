@@ -32,16 +32,16 @@ export function AppHeader() {
 
   return (
     <div>
-      <div className="mx-auto border-border border-2 rounded-full mt-5 flex h-14 max-w-6xl items-center justify-between px-4">
+      <div className="border-border mx-auto mt-5 flex h-14 max-w-6xl items-center justify-between rounded-full border-2 px-4">
         <div className="flex items-center gap-3">
-          <span className="text-xl font-bold ">Leave Management</span>
+          <span className="text-xl font-bold">Leave Management</span>
           {user && <Badge variant="outline">{user.role.toUpperCase()}</Badge>}
         </div>
 
         {user && (
           <div className="flex items-center gap-3">
-            <div className="text-right block">
-              <p className="text-sm font-semibold ">{user.name}</p>
+            <div className="block text-right">
+              <p className="text-sm font-semibold">{user.name}</p>
               <p className="mt-0.5 text-xs">{user.email}</p>
             </div>
             <Button

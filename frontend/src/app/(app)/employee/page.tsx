@@ -166,7 +166,7 @@ export default function EmployeePage() {
   return (
     <ProtectedRoute allowedRoles={[ROLE.EMPLOYEE]}>
       <div className="space-y-6">
-        <div className="flex  gap-3 items-center justify-between ">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">My Leaves</h1>
 
           <div className="flex items-center gap-2">
@@ -228,7 +228,7 @@ export default function EmployeePage() {
                       </Select>
                     </Field>
 
-                    <div className="grid gap-4 grid-cols-2">
+                    <div className="grid grid-cols-2 gap-4">
                       <Field>
                         <FieldLabel htmlFor="startDate">Start date</FieldLabel>
                         <Input
@@ -290,7 +290,7 @@ export default function EmployeePage() {
           </div>
         </div>
 
-        <div className="grid gap-4 grid-cols-6">
+        <div className="grid grid-cols-6 gap-4">
           <Card size="sm">
             <CardHeader>
               <CardTitle>Remaining Leave</CardTitle>

@@ -216,8 +216,6 @@ export const getManagerLeavesApi = async (): Promise<
   return response.data;
 };
 
-export const ManagerAllLeavesApi = getManagerLeavesApi;
-
 export const approveLeaveApi = async (
   leaveId: number,
 ): Promise<ApiResponse<ManagerLeaveActionResponseType>> => {

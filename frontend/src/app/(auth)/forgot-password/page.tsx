@@ -192,7 +192,7 @@ export default function ForgotPasswordPage() {
                   setOtp("");
                   setError("");
                 }}
-                className=" hover:underline"
+                className="hover:underline"
               >
                 Change email
               </button>
@@ -243,7 +243,7 @@ export default function ForgotPasswordPage() {
       </CardContent>
 
       <CardFooter className="justify-center">
-        <Link href="/login" className="inline-flex items-center gap-1.5 ">
+        <Link href="/login" className="inline-flex items-center gap-1.5">
           <ArrowLeft className="size-3.5" />
           Back to sign in
         </Link>

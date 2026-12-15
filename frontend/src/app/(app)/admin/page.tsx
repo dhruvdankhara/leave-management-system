@@ -81,7 +81,7 @@ export default function AdminPage() {
   return (
     <ProtectedRoute allowedRoles={[ROLE.ADMIN]}>
       <div className="space-y-6">
-        <div className="flex gap-3 items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">Users</h1>
           <Button
             variant="outline"
@@ -107,7 +107,7 @@ export default function AdminPage() {
           {isLoading ? (
             <div>loading...</div>
           ) : filteredUsers.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
+            <div className="text-muted-foreground py-10 text-center text-sm">
               No users found.
             </div>
           ) : (

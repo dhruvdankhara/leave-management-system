@@ -1,0 +1,22 @@
+# build output and caches
+.next
+dist
+build
+node_modules
+coverage
+.cache
+.turbo
+out
+.agents
+.gemini
+.github
+docs
+tsconfig.json
+
+# env files
+.env
+.env.*
+!.env.example
+
+# other
+public

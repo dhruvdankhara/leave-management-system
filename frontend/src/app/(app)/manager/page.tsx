@@ -145,7 +145,7 @@ export default function ManagerPage() {
   return (
     <ProtectedRoute allowedRoles={[ROLE.MANAGER]}>
       <div className="space-y-6">
-        <div className="flex gap-3 items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">Leaves</h1>
           <Button
             variant="outline"
@@ -157,7 +157,7 @@ export default function ManagerPage() {
           </Button>
         </div>
 
-        <div className="grid gap-4 grid-cols-5">
+        <div className="grid grid-cols-5 gap-4">
           <Card size="sm">
             <CardHeader>
               <CardTitle>Pending Requests</CardTitle>
@@ -326,10 +326,10 @@ export default function ManagerPage() {
                   <div>
                     <p className="text-xs">Name</p>
                     <p className="font-medium">{selectedLeave.user.name}</p>
-                    <p className="text-xs ">{selectedLeave.user.email}</p>
+                    <p className="text-xs">{selectedLeave.user.email}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Status</p>
+                    <p className="text-xs">Status</p>
                     <Badge
                       variant={getStatusBadgeVariant(selectedLeave.status)}
                     >
@@ -337,7 +337,7 @@ export default function ManagerPage() {
                     </Badge>
                   </div>
                   <div>
-                    <p className="text-xs ">Leave Type</p>
+                    <p className="text-xs">Leave Type</p>
                     <p>
                       {selectedLeave.leave_type
                         .split("_")
@@ -346,37 +346,37 @@ export default function ManagerPage() {
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs ">Duration</p>
+                    <p className="text-xs">Duration</p>
                     <p>{selectedLeave.duration} day</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Start Date</p>
+                    <p className="text-xs">Start Date</p>
                     <p>{formatDisplayDate(selectedLeave.start_date)}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">End Date</p>
+                    <p className="text-xs">End Date</p>
                     <p>{formatDisplayDate(selectedLeave.end_date)}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Reviewed By</p>
+                    <p className="text-xs">Reviewed By</p>
                     <p>{selectedLeave.reviewed_by?.name || "—"}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Reviewed At</p>
+                    <p className="text-xs">Reviewed At</p>
                     <p>{formatDisplayDate(selectedLeave.reviewed_at)}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Applied On</p>
+                    <p className="text-xs">Applied On</p>
                     <p>{formatDisplayDate(selectedLeave.created_at)}</p>
                   </div>
                   <div>
-                    <p className="text-xs ">Updated At</p>
+                    <p className="text-xs">Updated At</p>
                     <p>{formatDisplayDate(selectedLeave.updated_at)}</p>
                   </div>
                 </div>
 
                 <div>
-                  <p className="text-xs ">Reason</p>
+                  <p className="text-xs">Reason</p>
                   <p className="whitespace-pre-wrap">
                     {selectedLeave.description}
                   </p>
@@ -384,7 +384,7 @@ export default function ManagerPage() {
 
                 {selectedLeave.rejection_reason && (
                   <div>
-                    <p className="text-xs ">Rejection Reason</p>
+                    <p className="text-xs">Rejection Reason</p>
                     <p className="whitespace-pre-wrap">
                       {selectedLeave.rejection_reason}
                     </p>

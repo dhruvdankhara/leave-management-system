@@ -82,7 +82,7 @@ export default function LoginPage() {
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <Link
                   href="/forgot-password"
-                  className="text-xs underline-offset-4  hover:underline"
+                  className="text-xs underline-offset-4 hover:underline"
                 >
                   Forgot ?
                 </Link>

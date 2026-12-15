@@ -37,7 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         inter.variable,
       )}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground">
+      <body className="bg-background text-foreground flex min-h-full flex-col">
         <ReduxProvider>
           <AuthProvider>
             <TooltipProvider>{children}</TooltipProvider>
