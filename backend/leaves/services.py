@@ -24,6 +24,11 @@ def get_used_annual_leaves(user, year=None):
     )
 
 
+def get_remaining_annual_leaves(user, year=None):
+    used_leaves = get_used_annual_leaves(user, year=year)
+    return max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
+
+
 def send_leave_status_email(leave):
     if leave.status not in (Leave.LeaveStatus.APPROVED, Leave.LeaveStatus.REJECTED):
         raise ValueError(f"Unsupported leave status for email notification: {leave.status}")

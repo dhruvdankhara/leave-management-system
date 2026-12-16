@@ -7,17 +7,23 @@ from accounts.models import User
 from accounts.utils import APIResponse
 from leaves.models import Leave
 from django.db.models import Count, Q
-from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves, send_leave_status_email
+from leaves.services import (
+    ANNUAL_LEAVE_LIMIT,
+    get_remaining_annual_leaves,
+    get_used_annual_leaves,
+    send_leave_status_email,
+)
 
 
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerLeavesView(View):
     def get(self, request):
-        leaves = Leave.objects.select_related("user_id", "reviewed_by").all().order_by("-start_date", "-created_at")
+        leaves = Leave.objects.select_related(
+            "user_id", "reviewed_by").all().order_by("-start_date", "-created_at")
 
         data = [
             {
-                "id": leave.id, # type: ignore
+                "id": leave.id,  # type: ignore
                 "user": {
                     "id": leave.user_id.id,
                     "name": leave.user_id.name,
@@ -44,7 +50,7 @@ class ManagerLeavesView(View):
             }
             for leave in leaves
         ]
-        
+
         return APIResponse.success(
             HTTPStatus.OK,
             "All leaves fetched successfully",
@@ -73,6 +79,15 @@ class ApproveLeavesView(View):
         if existed_approved_leaves > 0:
             return APIResponse.error(
                 HTTPStatus.BAD_REQUEST, "Thier is already an approved leave in this date range.")
+
+        remaining_leaves = get_remaining_annual_leaves(
+            leave.user_id, year=leave.start_date.year
+        )
+        if leave.duration > remaining_leaves:
+            return APIResponse.error(
+                HTTPStatus.BAD_REQUEST,
+                f"Employee only has {remaining_leaves} annual leaves left.",
+            )
 
         leave.status = Leave.LeaveStatus.APPROVED
         leave.reviewed_by = request.user
@@ -201,7 +216,8 @@ class ManagerEmployeesView(View):
 class ManagerEmployeeStatsView(View):
     def get(self, request, employee_id):
         try:
-            employee = User.objects.get(id=employee_id, role=User.Role.EMPLOYEE)
+            employee = User.objects.get(
+                id=employee_id, role=User.Role.EMPLOYEE)
         except User.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "Employee not found")
 
@@ -209,9 +225,12 @@ class ManagerEmployeeStatsView(View):
         remaining_leave = max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
 
         counts = Leave.objects.filter(user_id=employee).aggregate(
-            approved_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.APPROVED)),
-            pending_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.PENDING)),
-            rejected_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.REJECTED)),
+            approved_leaves=Count("id", filter=Q(
+                status=Leave.LeaveStatus.APPROVED)),
+            pending_leaves=Count("id", filter=Q(
+                status=Leave.LeaveStatus.PENDING)),
+            rejected_leaves=Count("id", filter=Q(
+                status=Leave.LeaveStatus.REJECTED)),
         )
 
         leaves = (

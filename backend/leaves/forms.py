@@ -1,7 +1,7 @@
 from django import forms
 from django.utils import timezone
 from leaves.models import Leave
-from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
+from leaves.services import ANNUAL_LEAVE_LIMIT, get_remaining_annual_leaves
 from django.db.models import Q
 
 
@@ -57,26 +57,42 @@ class ApplyLeaveForm(forms.Form):
         start_date = cleaned_data.get("start_date")
         end_date = cleaned_data.get("end_date")
 
-        if end_date and start_date:
-            if end_date < start_date:
-                self.add_error("end_date",
-                               "End date cannot be earllier than start date.")
+        if not start_date or not end_date:
+            return cleaned_data
 
-        leaves_count = get_used_annual_leaves(self.user)
-
-        if leaves_count >= ANNUAL_LEAVE_LIMIT:
+        if end_date < start_date:
             self.add_error(
-                "start_date", f"You have already used your {ANNUAL_LEAVE_LIMIT} annual leaves.")
+                "end_date", "End date cannot be earlier than start date."
+            )
+            return cleaned_data
+
+        duration = (end_date - start_date).days + 1
+        remaining_leaves = get_remaining_annual_leaves(
+            self.user, year=start_date.year
+        )
+
+        if remaining_leaves == 0:
+            self.add_error(
+                "start_date",
+                f"You have already used your {ANNUAL_LEAVE_LIMIT} annual leaves.",
+            )
+        elif duration > remaining_leaves:
+            self.add_error(
+                "start_date",
+                f"You have only {remaining_leaves} annual leaves left.",
+            )
 
         existing_leaves = Leave.objects.filter(
-            Q(user_id=self.user) &
-            Q(status=Leave.LeaveStatus.APPROVED) &
-            Q(start_date__lte=end_date) &
-            Q(end_date__gte=start_date)
-        ).count()
+            Q(user_id=self.user)
+            & Q(status=Leave.LeaveStatus.APPROVED)
+            & Q(start_date__lte=end_date)
+            & Q(end_date__gte=start_date)
+        ).exists()
 
-        if existing_leaves > 0:
+        if existing_leaves:
             self.add_error(
-                "start_date", "You already have an approved leave in this date range.")
+                "start_date",
+                "You already have an approved leave in this date range.",
+            )
 
         return cleaned_data

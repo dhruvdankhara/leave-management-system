@@ -7,7 +7,7 @@ from accounts.models import User
 from accounts.utils import APIResponse
 from leaves.forms import ApplyLeaveForm
 from leaves.models import Leave
-from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
+from leaves.services import get_remaining_annual_leaves
 
 
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
@@ -107,8 +107,7 @@ class CancelLeaveView(View):
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
 class EmployeeDashboardView(View):
     def get(self, request):
-        used_leaves = get_used_annual_leaves(request.user)
-        remaining_leave = max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
+        remaining_leave = get_remaining_annual_leaves(request.user)
 
         counts = Leave.objects.filter(user_id=request.user).aggregate(
             approved_leaves=Count(
