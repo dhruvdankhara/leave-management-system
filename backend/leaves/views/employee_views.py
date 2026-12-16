@@ -4,7 +4,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
-from accounts.utils import APIResponse
+from accounts.utils import APIResponse, paginate_queryset
 from leaves.forms import ApplyLeaveForm
 from leaves.models import Leave
 from leaves.services import get_remaining_annual_leaves
@@ -13,13 +13,24 @@ from leaves.services import get_remaining_annual_leaves
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
 class ApplyLeaveView(View):
     def get(self, request):
-        leaves = Leave.objects.filter(user_id=request.user).values(
-            "id", "description", "leave_type", "start_date", "end_date", "duration", "status", "created_at").order_by("-created_at", "-start_date")
+        status_filter = request.GET.get("status", "").strip().upper()
+        leaves = Leave.objects.filter(user_id=request.user)
+
+        if status_filter and status_filter != "ALL":
+            if status_filter not in Leave.LeaveStatus.values:
+                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid status filter")
+            leaves = leaves.filter(status=status_filter)
+
+        leaves = leaves.values(
+            "id", "description", "leave_type", "start_date", "end_date", "duration", "status", "created_at"
+        ).order_by("-created_at", "-start_date")
+
+        paginated_leaves, pagination = paginate_queryset(leaves, request)
 
         return APIResponse.success(
             HTTPStatus.OK,
             "All leaves fetched successfully",
-            {"leaves": list(leaves)},
+            {"leaves": list(paginated_leaves), "pagination": pagination},
         )
 
     @method_decorator(ParseBodyToJson())

@@ -1,7 +1,7 @@
 import axios from "axios";
 import { toast } from "sonner";
 import {
-  AdminUserType,
+  AdminUsersApiType,
   ApiErrorResponse,
   ApiResponse,
   ApplyLeavePayload,
@@ -19,6 +19,7 @@ import {
   ManagerEmployeeStatsApiType,
   ManagerLeaveActionResponseType,
   ManagerLeavesApiType,
+  PaginationParams,
   RegisterApiResponseType,
   RegisterPayload,
   VerifyOtpResponseType,
@@ -154,10 +155,13 @@ export const resetPasswordApi = async ({
 };
 
 // Admin APIs
-export const getAllUsersApi = async (): Promise<
-  ApiResponse<AdminUserType[]>
-> => {
-  const response = await api.get<ApiResponse<AdminUserType[]>>("/admin/users/");
+export const getAllUsersApi = async (
+  params?: PaginationParams & { role?: string },
+): Promise<ApiResponse<AdminUsersApiType>> => {
+  const response = await api.get<ApiResponse<AdminUsersApiType>>(
+    "/admin/users/",
+    { params },
+  );
   return response.data;
 };
 
@@ -173,11 +177,13 @@ export const assignRoleApi = async (
 };
 
 // Employee APIs
-export const getEmployeeLeavesApi = async (): Promise<
-  ApiResponse<EmployeeLeavesApiType>
-> => {
-  const response =
-    await api.get<ApiResponse<EmployeeLeavesApiType>>("/employee/leaves/");
+export const getEmployeeLeavesApi = async (
+  params?: PaginationParams & { status?: string },
+): Promise<ApiResponse<EmployeeLeavesApiType>> => {
+  const response = await api.get<ApiResponse<EmployeeLeavesApiType>>(
+    "/employee/leaves/",
+    { params },
+  );
   return response.data;
 };
 
@@ -210,11 +216,13 @@ export const getEmployeeDashboardApi = async (): Promise<
 };
 
 // Manager APIs
-export const getManagerLeavesApi = async (): Promise<
-  ApiResponse<ManagerLeavesApiType>
-> => {
-  const response =
-    await api.get<ApiResponse<ManagerLeavesApiType>>("/manager/leaves/");
+export const getManagerLeavesApi = async (
+  params?: PaginationParams & { status?: string },
+): Promise<ApiResponse<ManagerLeavesApiType>> => {
+  const response = await api.get<ApiResponse<ManagerLeavesApiType>>(
+    "/manager/leaves/",
+    { params },
+  );
   return response.data;
 };
 
@@ -247,20 +255,23 @@ export const getManagerDashboardApi = async (): Promise<
   return response.data;
 };
 
-export const getManagerEmployeesApi = async (): Promise<
-  ApiResponse<ManagerEmployeesApiType>
-> => {
+export const getManagerEmployeesApi = async (
+  params?: PaginationParams,
+): Promise<ApiResponse<ManagerEmployeesApiType>> => {
   const response = await api.get<ApiResponse<ManagerEmployeesApiType>>(
     "/manager/employees/",
+    { params },
   );
   return response.data;
 };
 
 export const getManagerEmployeeStatsApi = async (
   employeeId: number,
+  params?: PaginationParams,
 ): Promise<ApiResponse<ManagerEmployeeStatsApiType>> => {
   const response = await api.get<ApiResponse<ManagerEmployeeStatsApiType>>(
     `/manager/employees/${employeeId}/stats/`,
+    { params },
   );
   return response.data;
 };

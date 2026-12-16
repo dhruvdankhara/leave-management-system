@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
+import { DataPagination } from "@/components/DataPagination";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,7 @@ import {
   EmployeeDashboardType,
   EmployeeLeaveType,
   LeaveType,
+  PaginationMeta,
 } from "@/types/api";
 import { LEAVE_STATUS, LEAVE_TYPE, ROLE } from "@/types/constrains";
 
@@ -59,13 +61,32 @@ function getTodayDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
+async function loadEmployeeLeaves(
+  page: number,
+  pageSize: number,
+  status: string,
+) {
+  const [leavesResponse, dashboardResponse] = await Promise.all([
+    getEmployeeLeavesApi({ page, page_size: pageSize, status }),
+    getEmployeeDashboardApi(),
+  ]);
+  return {
+    leaves: leavesResponse.data?.leaves ?? [],
+    pagination: leavesResponse.data?.pagination ?? null,
+    dashboard: dashboardResponse.data,
+  };
+}
+
 export default function EmployeePage() {
   const [leaves, setLeaves] = useState<EmployeeLeaveType[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [dashboard, setDashboard] = useState<EmployeeDashboardType | null>(
     null,
   );
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [leaveType, setLeaveType] = useState<LeaveType>(
@@ -87,12 +108,10 @@ export default function EmployeePage() {
   async function fetchLeaves() {
     setIsLoading(true);
     try {
-      const [leavesResponse, dashboardResponse] = await Promise.all([
-        getEmployeeLeavesApi(),
-        getEmployeeDashboardApi(),
-      ]);
-      setLeaves(leavesResponse.data?.leaves);
-      setDashboard(dashboardResponse.data);
+      const data = await loadEmployeeLeaves(page, pageSize, statusFilter);
+      setLeaves(data.leaves);
+      setPagination(data.pagination);
+      setDashboard(data.dashboard);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to load leaves"));
     } finally {
@@ -102,14 +121,19 @@ export default function EmployeePage() {
 
   useEffect(() => {
     (async () => {
-      await fetchLeaves();
+      setIsLoading(true);
+      try {
+        const data = await loadEmployeeLeaves(page, pageSize, statusFilter);
+        setLeaves(data.leaves);
+        setPagination(data.pagination);
+        setDashboard(data.dashboard);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Failed to load leaves"));
+      } finally {
+        setIsLoading(false);
+      }
     })();
-  }, []);
-
-  const filteredLeaves =
-    statusFilter === "ALL"
-      ? leaves
-      : leaves.filter((leave) => leave.status === statusFilter);
+  }, [page, pageSize, statusFilter]);
 
   function resetForm() {
     setLeaveType(LEAVE_TYPE.CASUAL_LEAVE as LeaveType);
@@ -326,7 +350,13 @@ export default function EmployeePage() {
         </div>
 
         <div className="space-y-4">
-          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+          <Tabs
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+          >
             <TabsList>
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value={LEAVE_STATUS.PENDING}>Pending</TabsTrigger>
@@ -341,75 +371,87 @@ export default function EmployeePage() {
           <div>
             {isLoading ? (
               <div>loading....</div>
-            ) : filteredLeaves.length === 0 ? (
+            ) : leaves.length === 0 ? (
               <div>No leave requests found.</div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Dates</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Applied On</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLeaves.map((leave) => (
-                    <TableRow key={leave.id}>
-                      <TableCell className="font-bold">{leave.id}</TableCell>
-                      <TableCell>
-                        {leave.leave_type.split("_").join(" ").toLowerCase()}
-                      </TableCell>
-                      <TableCell>
-                        <p>{formatDisplayDate(leave.start_date)}</p>
-                        <p>{formatDisplayDate(leave.end_date)}</p>
-                      </TableCell>
-                      <TableCell>{leave.duration} day</TableCell>
-                      <TableCell className="max-w-xs truncate">
-                        {leave.description}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            leave.status === LEAVE_STATUS.APPROVED
-                              ? "default"
-                              : leave.status === LEAVE_STATUS.REJECTED
-                                ? "destructive"
-                                : leave.status === LEAVE_STATUS.PENDING
-                                  ? "secondary"
-                                  : "outline"
-                          }
-                        >
-                          {formatLeaveStatusLabel(leave.status)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {formatDisplayDate(leave.created_at)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {leave.status === LEAVE_STATUS.PENDING ? (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => setCancelTarget(leave)}
-                            disabled={
-                              isCancelling && cancelTarget?.id === leave.id
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Dates</TableHead>
+                      <TableHead>Duration</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Applied On</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {leaves.map((leave) => (
+                      <TableRow key={leave.id}>
+                        <TableCell className="font-bold">{leave.id}</TableCell>
+                        <TableCell>
+                          {leave.leave_type.split("_").join(" ").toLowerCase()}
+                        </TableCell>
+                        <TableCell>
+                          <p>{formatDisplayDate(leave.start_date)}</p>
+                          <p>{formatDisplayDate(leave.end_date)}</p>
+                        </TableCell>
+                        <TableCell>{leave.duration} day</TableCell>
+                        <TableCell className="max-w-xs truncate">
+                          {leave.description}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              leave.status === LEAVE_STATUS.APPROVED
+                                ? "default"
+                                : leave.status === LEAVE_STATUS.REJECTED
+                                  ? "destructive"
+                                  : leave.status === LEAVE_STATUS.PENDING
+                                    ? "secondary"
+                                    : "outline"
                             }
                           >
-                            Cancel
-                          </Button>
-                        ) : (
-                          <span>—</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                            {formatLeaveStatusLabel(leave.status)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {formatDisplayDate(leave.created_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {leave.status === LEAVE_STATUS.PENDING ? (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setCancelTarget(leave)}
+                              disabled={
+                                isCancelling && cancelTarget?.id === leave.id
+                              }
+                            >
+                              Cancel
+                            </Button>
+                          ) : (
+                            <span>—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                <DataPagination
+                  pagination={pagination}
+                  onPageChange={setPage}
+                  onPageSizeChange={(nextPageSize) => {
+                    setPageSize(nextPageSize);
+                    setPage(1);
+                  }}
+                  isLoading={isLoading}
+                />
+              </>
             )}
           </div>
         </div>

@@ -1,9 +1,38 @@
 from datetime import datetime, timedelta, timezone
 from django.conf import settings
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 import jwt
+
+
+def paginate_queryset(queryset, request, default_page_size=10, max_page_size=100):
+    page = request.GET.get("page", "1")
+    page_size = request.GET.get("page_size", str(default_page_size))
+
+    try:
+        page_size = int(page_size)
+    except (TypeError, ValueError):
+        page_size = default_page_size
+
+    if page_size < 1:
+        page_size = default_page_size
+    elif page_size > max_page_size:
+        page_size = max_page_size
+
+    paginator = Paginator(queryset, page_size)
+    page_obj = paginator.get_page(page)
+
+    pagination = {
+        "page": page_obj.number,
+        "page_size": page_size,
+        "total_items": paginator.count,
+        "total_pages": paginator.num_pages,
+        "has_next": page_obj.has_next(),
+        "has_previous": page_obj.has_previous(),
+    }
+    return page_obj.object_list, pagination
 
 
 class APIResponse:

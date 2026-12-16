@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, MoreVertical, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { DataPagination } from "@/components/DataPagination";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,11 @@ import {
   formatLeaveStatusLabel,
   getStatusBadgeVariant,
 } from "@/lib/leave-utils";
-import { ManagerDashboardType, ManagerLeaveType } from "@/types/api";
+import {
+  ManagerDashboardType,
+  ManagerLeaveType,
+  PaginationMeta,
+} from "@/types/api";
 import { LEAVE_STATUS, ROLE } from "@/types/constrains";
 import {
   Popover,
@@ -49,11 +54,30 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 
+async function loadManagerLeaves(
+  page: number,
+  pageSize: number,
+  status: string,
+) {
+  const [leavesResponse, dashboardResponse] = await Promise.all([
+    getManagerLeavesApi({ page, page_size: pageSize, status }),
+    getManagerDashboardApi(),
+  ]);
+  return {
+    leaves: leavesResponse.data?.leaves ?? [],
+    pagination: leavesResponse.data?.pagination ?? null,
+    dashboard: dashboardResponse.data,
+  };
+}
+
 export default function ManagerPage() {
   const [leaves, setLeaves] = useState<ManagerLeaveType[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [dashboard, setDashboard] = useState<ManagerDashboardType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [selectedLeave, setSelectedLeave] = useState<ManagerLeaveType | null>(
     null,
@@ -69,12 +93,10 @@ export default function ManagerPage() {
   async function fetchLeaves() {
     setIsLoading(true);
     try {
-      const [leavesResponse, dashboardResponse] = await Promise.all([
-        getManagerLeavesApi(),
-        getManagerDashboardApi(),
-      ]);
-      setLeaves(leavesResponse.data?.leaves);
-      setDashboard(dashboardResponse.data);
+      const data = await loadManagerLeaves(page, pageSize, statusFilter);
+      setLeaves(data.leaves);
+      setPagination(data.pagination);
+      setDashboard(data.dashboard);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to fetch leave requests"));
     } finally {
@@ -84,13 +106,19 @@ export default function ManagerPage() {
 
   useEffect(() => {
     (async () => {
-      await fetchLeaves();
+      setIsLoading(true);
+      try {
+        const data = await loadManagerLeaves(page, pageSize, statusFilter);
+        setLeaves(data.leaves);
+        setPagination(data.pagination);
+        setDashboard(data.dashboard);
+      } catch (err) {
+        toast.error(getApiErrorMessage(err, "Failed to fetch leave requests"));
+      } finally {
+        setIsLoading(false);
+      }
     })();
-  }, []);
-
-  const filteredLeaves = leaves.filter(
-    (leave) => statusFilter === "ALL" || leave.status === statusFilter,
-  );
+  }, [page, pageSize, statusFilter]);
 
   async function handleApprove(leaveId: number) {
     setApprovingId(leaveId);
@@ -198,7 +226,13 @@ export default function ManagerPage() {
         </div>
 
         <div>
-          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+          <Tabs
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+          >
             <TabsList>
               <TabsTrigger value="ALL">All</TabsTrigger>
               <TabsTrigger value={LEAVE_STATUS.PENDING}>Pending</TabsTrigger>
@@ -210,106 +244,118 @@ export default function ManagerPage() {
           <div>
             {isLoading ? (
               <div>Loading...</div>
-            ) : filteredLeaves.length === 0 ? (
+            ) : leaves.length === 0 ? (
               <div>No leave requests found.</div>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Employee Name</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Dates</TableHead>
-                    <TableHead>Duration</TableHead>
-                    <TableHead>Reason</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Applied</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLeaves.map((leave) => {
-                    const isApprovingThis = approvingId === leave.id;
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>ID</TableHead>
+                      <TableHead>Employee Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Dates</TableHead>
+                      <TableHead>Duration</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Applied</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {leaves.map((leave) => {
+                      const isApprovingThis = approvingId === leave.id;
 
-                    return (
-                      <TableRow key={leave.id}>
-                        <TableCell className="font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedLeave(leave)}
-                            className="hover:underline"
-                          >
-                            {leave.id}
-                          </button>
-                        </TableCell>
-                        <TableCell>
-                          <p className="font-bold">{leave.user.name}</p>
-                          <p className="text-xs">{leave.user.email}</p>
-                        </TableCell>
-                        <TableCell>
-                          {leave.leave_type.split("_").join(" ").toLowerCase()}
-                        </TableCell>
-                        <TableCell>
-                          <p>{formatDisplayDate(leave.start_date)}</p>
-                          <p>{formatDisplayDate(leave.end_date)}</p>
-                        </TableCell>
-                        <TableCell>
-                          {leave.duration}{" "}
-                          {leave.duration === 1 ? "day" : "days"}
-                        </TableCell>
-                        <TableCell className="max-w-xs">
-                          <p className="truncate">{leave.description}</p>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={getStatusBadgeVariant(leave.status)}>
-                            {formatLeaveStatusLabel(leave.status)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {formatDisplayDate(leave.created_at)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {leave.status === LEAVE_STATUS.PENDING ? (
-                            <div className="inline-flex items-center justify-end gap-2">
-                              <Popover>
-                                <PopoverTrigger>
-                                  <Button variant="outline" size="icon-lg">
-                                    <MoreVertical />
-                                  </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-40">
-                                  <PopoverHeader>
-                                    <PopoverTitle>Action</PopoverTitle>
-                                    <Button
-                                      onClick={() => handleApprove(leave.id)}
-                                      disabled={isApprovingThis}
-                                    >
-                                      <Check className="size-3" />
-                                      {isApprovingThis
-                                        ? "Approving..."
-                                        : "Approve"}
+                      return (
+                        <TableRow key={leave.id}>
+                          <TableCell className="font-bold">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedLeave(leave)}
+                              className="hover:underline"
+                            >
+                              {leave.id}
+                            </button>
+                          </TableCell>
+                          <TableCell>
+                            <p className="font-bold">{leave.user.name}</p>
+                            <p className="text-xs">{leave.user.email}</p>
+                          </TableCell>
+                          <TableCell>
+                            {leave.leave_type.split("_").join(" ").toLowerCase()}
+                          </TableCell>
+                          <TableCell>
+                            <p>{formatDisplayDate(leave.start_date)}</p>
+                            <p>{formatDisplayDate(leave.end_date)}</p>
+                          </TableCell>
+                          <TableCell>
+                            {leave.duration}{" "}
+                            {leave.duration === 1 ? "day" : "days"}
+                          </TableCell>
+                          <TableCell className="max-w-xs">
+                            <p className="truncate">{leave.description}</p>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={getStatusBadgeVariant(leave.status)}>
+                              {formatLeaveStatusLabel(leave.status)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {formatDisplayDate(leave.created_at)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {leave.status === LEAVE_STATUS.PENDING ? (
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <Popover>
+                                  <PopoverTrigger>
+                                    <Button variant="outline" size="icon-lg">
+                                      <MoreVertical />
                                     </Button>
-                                    <Button
-                                      variant="destructive"
-                                      onClick={() => openRejectDialog(leave)}
-                                      disabled={isApprovingThis}
-                                    >
-                                      <X className="size-3" />
-                                      Reject
-                                    </Button>
-                                  </PopoverHeader>
-                                </PopoverContent>
-                              </Popover>
-                            </div>
-                          ) : (
-                            <span>reviewed</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-40">
+                                    <PopoverHeader>
+                                      <PopoverTitle>Action</PopoverTitle>
+                                      <Button
+                                        onClick={() => handleApprove(leave.id)}
+                                        disabled={isApprovingThis}
+                                      >
+                                        <Check className="size-3" />
+                                        {isApprovingThis
+                                          ? "Approving..."
+                                          : "Approve"}
+                                      </Button>
+                                      <Button
+                                        variant="destructive"
+                                        onClick={() => openRejectDialog(leave)}
+                                        disabled={isApprovingThis}
+                                      >
+                                        <X className="size-3" />
+                                        Reject
+                                      </Button>
+                                    </PopoverHeader>
+                                  </PopoverContent>
+                                </Popover>
+                              </div>
+                            ) : (
+                              <span>reviewed</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+
+                <DataPagination
+                  pagination={pagination}
+                  onPageChange={setPage}
+                  onPageSizeChange={(nextPageSize) => {
+                    setPageSize(nextPageSize);
+                    setPage(1);
+                  }}
+                  isLoading={isLoading}
+                />
+              </>
             )}
           </div>
         </div>

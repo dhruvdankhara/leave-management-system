@@ -1,3 +1,17 @@
+export interface PaginationMeta {
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
+  has_next: boolean;
+  has_previous: boolean;
+}
+
+export interface PaginationParams {
+  page?: number;
+  page_size?: number;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -66,6 +80,11 @@ export interface AdminUserType {
   updated_at: string;
 }
 
+export interface AdminUsersApiType {
+  users: AdminUserType[];
+  pagination: PaginationMeta;
+}
+
 export interface AssignRoleResponseType {
   id: number;
   role: AssignableRoleType | string;
@@ -84,6 +103,7 @@ export interface EmployeeLeaveType {
 
 export interface EmployeeLeavesApiType {
   leaves: EmployeeLeaveType[];
+  pagination: PaginationMeta;
 }
 
 export interface ApplyLeavePayload {
@@ -142,6 +162,7 @@ export interface ManagerLeaveType {
 
 export interface ManagerLeavesApiType {
   leaves: ManagerLeaveType[];
+  pagination: PaginationMeta;
 }
 
 export interface ManagerLeaveActionResponseType {
@@ -171,6 +192,7 @@ export interface ManagerEmployeeType {
 
 export interface ManagerEmployeesApiType {
   employees: ManagerEmployeeType[];
+  pagination: PaginationMeta;
 }
 
 export interface ManagerEmployeeLeaveType {
@@ -201,6 +223,7 @@ export interface ManagerEmployeeStatsApiType {
     rejected_leaves: number;
   };
   leaves: ManagerEmployeeLeaveType[];
+  pagination: PaginationMeta;
 }
 
 export type LeavesType = ManagerLeaveType;

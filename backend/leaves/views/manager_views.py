@@ -4,7 +4,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
-from accounts.utils import APIResponse
+from accounts.utils import APIResponse, paginate_queryset
 from leaves.forms import RejectLeaveForm
 from leaves.models import Leave
 from django.db.models import Count, Q
@@ -19,8 +19,16 @@ from leaves.services import (
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerLeavesView(View):
     def get(self, request):
-        leaves = Leave.objects.select_related(
-            "user_id", "reviewed_by").all().order_by("-start_date", "-created_at")
+        status_filter = request.GET.get("status", "").strip().upper()
+        leaves = Leave.objects.select_related("user_id", "reviewed_by").all()
+
+        if status_filter and status_filter != "ALL":
+            if status_filter not in Leave.LeaveStatus.values:
+                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid status filter")
+            leaves = leaves.filter(status=status_filter)
+
+        leaves = leaves.order_by("-start_date", "-created_at")
+        paginated_leaves, pagination = paginate_queryset(leaves, request)
 
         data = [
             {
@@ -49,13 +57,13 @@ class ManagerLeavesView(View):
                 "created_at": leave.created_at,
                 "updated_at": leave.updated_at,
             }
-            for leave in leaves
+            for leave in paginated_leaves
         ]
 
         return APIResponse.success(
             HTTPStatus.OK,
             "All leaves fetched successfully",
-            {"leaves": data},
+            {"leaves": data, "pagination": pagination},
         )
 
 
@@ -208,10 +216,11 @@ class ManagerEmployeesView(View):
             .values("id", "name", "email", "is_active", "created_at")
             .order_by("id")
         )
+        paginated_employees, pagination = paginate_queryset(employees, request)
         return APIResponse.success(
             HTTPStatus.OK,
             "Employees fetched successfully",
-            {"employees": list(employees)},
+            {"employees": list(paginated_employees), "pagination": pagination},
         )
 
 
@@ -241,6 +250,7 @@ class ManagerEmployeeStatsView(View):
             .select_related("reviewed_by")
             .order_by("-start_date", "-created_at")
         )
+        paginated_leaves, pagination = paginate_queryset(leaves, request)
 
         leave_data = [
             {
@@ -263,7 +273,7 @@ class ManagerEmployeeStatsView(View):
                 "reviewed_at": leave.reviewed_at,
                 "created_at": leave.created_at,
             }
-            for leave in leaves
+            for leave in paginated_leaves
         ]
 
         return APIResponse.success(
@@ -286,5 +296,6 @@ class ManagerEmployeeStatsView(View):
                     "rejected_leaves": counts["rejected_leaves"],
                 },
                 "leaves": leave_data,
+                "pagination": pagination,
             },
         )

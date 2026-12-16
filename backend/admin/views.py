@@ -1,6 +1,6 @@
 from django.views import View
 from http import HTTPStatus as status
-from accounts.utils import APIResponse
+from accounts.utils import APIResponse, paginate_queryset
 from django.utils.decorators import method_decorator
 from accounts.decorators import token_required, role_required, ParseBodyToJson
 from accounts.models import User
@@ -10,9 +10,24 @@ from admin.forms import AssignRoleForm
 @method_decorator([token_required(), role_required(User.Role.SUPER_ADMIN)], name="dispatch")
 class GetAllUsers(View):
     def get(self, request):
-        users = User.objects.values(
-            "id", "name", "email", "role", "is_active", "created_at", "updated_at")
-        return APIResponse.success(status.OK,  "Users fetched successfully", list(users))
+        role_filter = request.GET.get("role", "").strip().upper()
+        users = User.objects.all()
+
+        if role_filter and role_filter != "ALL":
+            if role_filter not in User.Role.values:
+                return APIResponse.error(status.BAD_REQUEST, "Invalid role filter")
+            users = users.filter(role=role_filter)
+
+        users = users.values(
+            "id", "name", "email", "role", "is_active", "created_at", "updated_at"
+        ).order_by("id")
+        paginated_users, pagination = paginate_queryset(users, request)
+
+        return APIResponse.success(
+            status.OK,
+            "Users fetched successfully",
+            {"users": list(paginated_users), "pagination": pagination},
+        )
 
 
 @method_decorator([token_required(), role_required(User.Role.SUPER_ADMIN), ParseBodyToJson()], name="dispatch")
