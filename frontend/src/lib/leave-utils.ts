@@ -1,6 +1,13 @@
 import { format } from "date-fns";
 import { LEAVE_STATUS } from "@/types/constrains";
 
+export function getStatusBadgeVariant(status: string) {
+  if (status === LEAVE_STATUS.APPROVED) return "default";
+  if (status === LEAVE_STATUS.REJECTED) return "destructive";
+  if (status === LEAVE_STATUS.PENDING) return "secondary";
+  return "outline";
+}
+
 export function formatLeaveStatusLabel(status: string): string {
   switch (status) {
     case LEAVE_STATUS.PENDING:

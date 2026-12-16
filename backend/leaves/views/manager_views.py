@@ -7,6 +7,7 @@ from accounts.models import User
 from accounts.utils import APIResponse
 from leaves.models import Leave
 from django.db.models import Count, Q
+from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
 
 
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
@@ -175,5 +176,91 @@ class ManagerDashboardView(View):
                 "pending_requests": counts["pending_requests"],
                 "approved_today": counts["approved_today"],
                 "total_employees": total_employees,
+            },
+        )
+
+
+@method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
+class ManagerEmployeesView(View):
+    def get(self, request):
+        employees = (
+            User.objects.filter(role=User.Role.EMPLOYEE)
+            .values("id", "name", "email", "is_active", "created_at")
+            .order_by("id")
+        )
+        return APIResponse.success(
+            HTTPStatus.OK,
+            "Employees fetched successfully",
+            {"employees": list(employees)},
+        )
+
+
+@method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
+class ManagerEmployeeStatsView(View):
+    def get(self, request, employee_id):
+        try:
+            employee = User.objects.get(id=employee_id, role=User.Role.EMPLOYEE)
+        except User.DoesNotExist:
+            return APIResponse.error(HTTPStatus.NOT_FOUND, "Employee not found")
+
+        used_leaves = get_used_annual_leaves(employee)
+        remaining_leave = max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
+
+        counts = Leave.objects.filter(user_id=employee).aggregate(
+            approved_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.APPROVED)),
+            pending_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.PENDING)),
+            rejected_leaves=Count("id", filter=Q(status=Leave.LeaveStatus.REJECTED)),
+        )
+
+        leaves = (
+            Leave.objects.filter(user_id=employee)
+            .select_related("reviewed_by")
+            .order_by("-start_date", "-created_at")
+        )
+
+        leave_data = [
+            {
+                "id": leave.id,  # type: ignore
+                "description": leave.description,
+                "leave_type": leave.leave_type,
+                "start_date": leave.start_date,
+                "end_date": leave.end_date,
+                "duration": leave.duration,
+                "status": leave.status,
+                "rejection_reason": leave.rejection_reason,
+                "reviewed_by": (
+                    {
+                        "id": leave.reviewed_by.id,
+                        "name": leave.reviewed_by.name,
+                    }
+                    if leave.reviewed_by
+                    else None
+                ),
+                "reviewed_at": leave.reviewed_at,
+                "created_at": leave.created_at,
+            }
+            for leave in leaves
+        ]
+
+        return APIResponse.success(
+            HTTPStatus.OK,
+            "Employee leave statistics fetched successfully",
+            {
+                "employee": {
+                    "id": employee.id,  # type: ignore
+                    "name": employee.name,
+                    "email": employee.email,
+                    "is_active": employee.is_active,
+                    "created_at": employee.created_at,
+                },
+                "stats": {
+                    "annual_leave_limit": ANNUAL_LEAVE_LIMIT,
+                    "used_leaves": used_leaves,
+                    "remaining_leave": remaining_leave,
+                    "approved_leaves": counts["approved_leaves"],
+                    "pending_leaves": counts["pending_leaves"],
+                    "rejected_leaves": counts["rejected_leaves"],
+                },
+                "leaves": leave_data,
             },
         )

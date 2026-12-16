@@ -161,4 +161,46 @@ export interface ManagerLeaveActionResponseType {
   };
 }
 
+export interface ManagerEmployeeType {
+  id: number;
+  name: string;
+  email: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ManagerEmployeesApiType {
+  employees: ManagerEmployeeType[];
+}
+
+export interface ManagerEmployeeLeaveType {
+  id: number;
+  description: string;
+  leave_type: LeaveType | string;
+  start_date: string;
+  end_date: string;
+  duration: number;
+  status: LeaveStatus | string;
+  rejection_reason: string | null;
+  reviewed_by: {
+    id: number;
+    name: string;
+  } | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface ManagerEmployeeStatsApiType {
+  employee: ManagerEmployeeType;
+  stats: {
+    annual_leave_limit: number;
+    used_leaves: number;
+    remaining_leave: number;
+    approved_leaves: number;
+    pending_leaves: number;
+    rejected_leaves: number;
+  };
+  leaves: ManagerEmployeeLeaveType[];
+}
+
 export type LeavesType = ManagerLeaveType;

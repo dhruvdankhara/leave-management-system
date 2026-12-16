@@ -15,6 +15,8 @@ import {
   LoginApiResponseType,
   LoginPayload,
   ManagerDashboardType,
+  ManagerEmployeesApiType,
+  ManagerEmployeeStatsApiType,
   ManagerLeaveActionResponseType,
   ManagerLeavesApiType,
   RegisterApiResponseType,
@@ -241,6 +243,24 @@ export const getManagerDashboardApi = async (): Promise<
 > => {
   const response = await api.get<ApiResponse<ManagerDashboardType>>(
     "/manager/dashboard/",
+  );
+  return response.data;
+};
+
+export const getManagerEmployeesApi = async (): Promise<
+  ApiResponse<ManagerEmployeesApiType>
+> => {
+  const response = await api.get<ApiResponse<ManagerEmployeesApiType>>(
+    "/manager/employees/",
+  );
+  return response.data;
+};
+
+export const getManagerEmployeeStatsApi = async (
+  employeeId: number,
+): Promise<ApiResponse<ManagerEmployeeStatsApiType>> => {
+  const response = await api.get<ApiResponse<ManagerEmployeeStatsApiType>>(
+    `/manager/employees/${employeeId}/stats/`,
   );
   return response.data;
 };

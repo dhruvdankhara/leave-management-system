@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Check, MoreVertical, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -33,7 +34,11 @@ import {
   getManagerLeavesApi,
   rejectLeaveApi,
 } from "@/lib/api/client";
-import { formatDisplayDate, formatLeaveStatusLabel } from "@/lib/leave-utils";
+import {
+  formatDisplayDate,
+  formatLeaveStatusLabel,
+  getStatusBadgeVariant,
+} from "@/lib/leave-utils";
 import { ManagerDashboardType, ManagerLeaveType } from "@/types/api";
 import { LEAVE_STATUS, ROLE } from "@/types/constrains";
 import {
@@ -43,13 +48,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-
-function getStatusBadgeVariant(status: string) {
-  if (status === LEAVE_STATUS.APPROVED) return "default";
-  if (status === LEAVE_STATUS.REJECTED) return "destructive";
-  if (status === LEAVE_STATUS.PENDING) return "secondary";
-  return "outline";
-}
 
 export default function ManagerPage() {
   const [leaves, setLeaves] = useState<ManagerLeaveType[]>([]);
@@ -147,14 +145,21 @@ export default function ManagerPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">Leaves</h1>
-          <Button
-            variant="outline"
-            onClick={() => fetchLeaves()}
-            disabled={isLoading}
-          >
-            <RefreshCw />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/manager/employees">
+                View Employee Leave Statistics
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => fetchLeaves()}
+              disabled={isLoading}
+            >
+              <RefreshCw />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-5 gap-4">
