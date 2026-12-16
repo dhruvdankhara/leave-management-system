@@ -96,3 +96,20 @@ class ApplyLeaveForm(forms.Form):
             )
 
         return cleaned_data
+
+
+class RejectLeaveForm(forms.Form):
+    rejection_reason = forms.CharField(
+        max_length=500,
+        required=True,
+        error_messages={
+            "required": "Rejection reason is required",
+            "max_length": "Rejection reason cannot exceed 500 characters",
+        },
+    )
+
+    def clean_rejection_reason(self):
+        rejection_reason = (self.cleaned_data.get("rejection_reason") or "").strip()
+        if not rejection_reason:
+            raise forms.ValidationError("Rejection reason is required")
+        return rejection_reason

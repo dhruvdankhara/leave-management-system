@@ -1,6 +1,12 @@
 from http import HTTPStatus
 import json
-from accounts.forms import RegisterForm, LoginForm
+from accounts.forms import (
+    ForgotPasswordForm,
+    LoginForm,
+    RegisterForm,
+    ResetPasswordForm,
+    VerifyOtpForm,
+)
 from accounts.models import User, Otp, PasswordResetToken
 import random
 from accounts.utils import send_otp_email, generate_jwt_token, decode_jwt_token, APIResponse
@@ -64,10 +70,10 @@ class Login(View):
 
         response = APIResponse.success(
             HTTPStatus.OK, "Login successful", {"token": token, "user": {
-                "id": user.id, # type: ignore
-                "name": user.name, # type: ignore
+                "id": user.id,  # type: ignore
+                "name": user.name,  # type: ignore
                 "email": user.email,
-                "role": user.role # type: ignore
+                "role": user.role  # type: ignore
             }})
         response.set_cookie(key="token", value=token,  # type: ignore
                             httponly=True, samesite="Strict")
@@ -99,10 +105,12 @@ class Logout(View):
 class ForgotPassword(View):
     def post(self, request):
         data = request.parsed_body
-        email = data.get("email")
+        form = ForgotPasswordForm(data)
 
-        if not email:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Email is required")
+        if not form.is_valid():
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid data", form.errors)
+
+        email = form.cleaned_data["email"]
 
         try:
             user = User.objects.get(email=email)
@@ -122,53 +130,48 @@ class ForgotPassword(View):
 class VerifyForgotPasswordOtp(View):
     def post(self, request):
         data = request.parsed_body
-        email = data.get('email')
-        otp = data.get('otp')
+        form = VerifyOtpForm(data)
 
-        if not email:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Email is required field")
+        if not form.is_valid():
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid data", form.errors)
 
-        if not otp:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Otp is required field")
+        email = form.cleaned_data["email"]
+        otp = form.cleaned_data["otp"]
 
         try:
             user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return APIResponse.error(HTTPStatus.NOT_FOUND, "User not found")
 
-            if user is None:
-                return APIResponse.error(HTTPStatus.NOT_FOUND, "User not found")
-
+        try:
             otp_obj = Otp.objects.order_by('-created_at').get(user=user)
+        except Otp.DoesNotExist:
+            return APIResponse.error(HTTPStatus.NOT_FOUND, "User has no OTP")
 
-            if otp_obj is None:
-                return APIResponse.error(HTTPStatus.NOT_FOUND, "User has no OTP")
+        if otp_obj.otp != otp:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid OTP")
 
-            if not int(otp_obj.otp) == otp:
-                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid OTP")
+        otp_obj.delete()
 
-            otp_obj.delete()
+        token = generate_jwt_token(
+            {"email": str(email)}, token_type="password_reset")
+        PasswordResetToken.objects.update_or_create(
+            user=user, defaults={"token": token})
 
-            token = generate_jwt_token(
-                {"email": str(email)}, token_type="password_reset")
-            PasswordResetToken.objects.update_or_create(
-                user=user, defaults={"token": token})
-
-            return APIResponse.success(HTTPStatus.OK, "OTP verified successfully.", {"token": token})
-        except:
-            return APIResponse.error(HTTPStatus.NOT_FOUND, "Something went wrong")
+        return APIResponse.success(HTTPStatus.OK, "OTP verified successfully.", {"token": token})
 
 
 @method_decorator(ParseBodyToJson(), name="dispatch")
 class ResetPassword(View):
     def post(self, request):
         data = request.parsed_body
-        token = data.get("token")
-        new_password = data.get("new_password")
+        form = ResetPasswordForm(data)
 
-        if not token:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Token is required")
+        if not form.is_valid():
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid data", form.errors)
 
-        if not new_password:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "New password is required")
+        token = form.cleaned_data["token"]
+        new_password = form.cleaned_data["new_password"]
 
         try:
             decode_jwt_token(token, expected_type="password_reset")

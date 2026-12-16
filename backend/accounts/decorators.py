@@ -15,9 +15,13 @@ def ParseBodyToJson():
 
             try:
                 data = json.loads(request.body)
-                request.parsed_body = data
             except json.JSONDecodeError:
                 return APIResponse.error(HTTPStatus.BAD_REQUEST,  "Invalid JSON")
+
+            if not isinstance(data, dict):
+                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid request body")
+
+            request.parsed_body = data
 
             return view_func(request, *args, **kwargs)
 

@@ -4,6 +4,7 @@ from accounts.utils import APIResponse
 from django.utils.decorators import method_decorator
 from accounts.decorators import token_required, role_required, ParseBodyToJson
 from accounts.models import User
+from admin.forms import AssignRoleForm
 
 
 @method_decorator([token_required(), role_required(User.Role.SUPER_ADMIN)], name="dispatch")
@@ -17,25 +18,24 @@ class GetAllUsers(View):
 @method_decorator([token_required(), role_required(User.Role.SUPER_ADMIN), ParseBodyToJson()], name="dispatch")
 class AssignRole(View):
     def post(self, request, id):
-        user = User.objects.get(id=id)
         data = request.parsed_body
-        role = data.get("role")
+        form = AssignRoleForm(data)
 
-        if not role:
-            return APIResponse.error(status.BAD_REQUEST, "Role is required")
+        if not form.is_valid():
+            return APIResponse.error(status.BAD_REQUEST, "Invalid data", form.errors)
 
-        if role not in [User.Role.EMPLOYEE, User.Role.MANAGER]:
-            return APIResponse.error(status.BAD_REQUEST, "Invalid role")
-
-        if not user:
+        try:
+            user = User.objects.get(id=id)
+        except User.DoesNotExist:
             return APIResponse.error(status.NOT_FOUND, "User not found")
 
         if user.id == request.user.id:  # type: ignore
             return APIResponse.error(status.BAD_REQUEST, "You cannot change your own role")
 
-        if role == User.Role.SUPER_ADMIN:
+        if user.role == User.Role.SUPER_ADMIN:
             return APIResponse.error(status.BAD_REQUEST, "You cannot change the role of a super admin")
 
+        role = form.cleaned_data["role"]
         user.role = role
         user.save()
 

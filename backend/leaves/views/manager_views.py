@@ -5,6 +5,7 @@ from django.views import View
 from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
 from accounts.utils import APIResponse
+from leaves.forms import RejectLeaveForm
 from leaves.models import Leave
 from django.db.models import Count, Q
 from leaves.services import (
@@ -124,10 +125,12 @@ class RejectLeaveView(View):
     @method_decorator(ParseBodyToJson())
     def post(self, request, leave_id):
         data = request.parsed_body
-        rejection_reason = data.get("rejection_reason", "").strip()
+        form = RejectLeaveForm(data)
 
-        if not rejection_reason:
-            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Rejection reason is required")
+        if not form.is_valid():
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid data", form.errors)
+
+        rejection_reason = form.cleaned_data["rejection_reason"]
 
         try:
             leave = Leave.objects.select_related("user_id").get(id=leave_id)
