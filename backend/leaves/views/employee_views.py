@@ -14,7 +14,7 @@ from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
 class ApplyLeaveView(View):
     def get(self, request):
         leaves = Leave.objects.filter(user_id=request.user).values(
-            "id", "description", "leave_type", "start_date", "end_date", "duration", "status", "created_at")
+            "id", "description", "leave_type", "start_date", "end_date", "duration", "status", "created_at").order_by("-created_at", "-start_date")
 
         return APIResponse.success(
             HTTPStatus.OK,

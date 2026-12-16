@@ -177,7 +177,7 @@ export const getEmployeeLeavesApi = async (): Promise<
   ApiResponse<EmployeeLeavesApiType>
 > => {
   const response =
-    await api.get<ApiResponse<EmployeeLeavesApiType>>("/employee/leave/");
+    await api.get<ApiResponse<EmployeeLeavesApiType>>("/employee/leaves/");
   return response.data;
 };
 
@@ -185,7 +185,7 @@ export const applyLeaveApi = async (
   payload: ApplyLeavePayload,
 ): Promise<ApiResponse<ApplyLeaveResponseType>> => {
   const response = await api.post<ApiResponse<ApplyLeaveResponseType>>(
-    "/employee/leave/",
+    "/employee/leaves/",
     payload,
   );
   return response.data;
@@ -214,7 +214,7 @@ export const getManagerLeavesApi = async (): Promise<
   ApiResponse<ManagerLeavesApiType>
 > => {
   const response =
-    await api.get<ApiResponse<ManagerLeavesApiType>>("/manager/leave/");
+    await api.get<ApiResponse<ManagerLeavesApiType>>("/manager/leaves/");
   return response.data;
 };
 
@@ -222,7 +222,7 @@ export const approveLeaveApi = async (
   leaveId: number,
 ): Promise<ApiResponse<ManagerLeaveActionResponseType>> => {
   const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
-    `/manager/leave/${leaveId}/approve/`,
+    `/manager/leaves/${leaveId}/approve/`,
   );
   return response.data;
 };
@@ -232,7 +232,7 @@ export const rejectLeaveApi = async (
   rejection_reason: string,
 ): Promise<ApiResponse<ManagerLeaveActionResponseType>> => {
   const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
-    `/manager/leave/${leaveId}/reject/`,
+    `/manager/leaves/${leaveId}/reject/`,
     { rejection_reason },
   );
   return response.data;

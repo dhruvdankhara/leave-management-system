@@ -9,10 +9,10 @@ from leaves.views.manager_views import (
 )
 
 urlpatterns = [
-    path('leave/', ManagerLeavesView.as_view(), name='apply_leave'),
-    path('leave/<int:leave_id>/approve/',
+    path('leaves/', ManagerLeavesView.as_view(), name='apply_leave'),
+    path('leaves/<int:leave_id>/approve/',
          ApproveLeavesView.as_view(), name='approve_leave'),
-    path('leave/<int:leave_id>/reject/',
+    path('leaves/<int:leave_id>/reject/',
          RejectLeaveView.as_view(), name='reject_leave'),
     path('dashboard/', ManagerDashboardView.as_view(), name='manager_dashboard'),
     path('employees/', ManagerEmployeesView.as_view(), name='manager_employees'),

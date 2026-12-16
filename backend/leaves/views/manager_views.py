@@ -13,7 +13,7 @@ from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves, send_lea
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerLeavesView(View):
     def get(self, request):
-        leaves = Leave.objects.select_related("user_id", "reviewed_by").all()
+        leaves = Leave.objects.select_related("user_id", "reviewed_by").all().order_by("-start_date", "-created_at")
 
         data = [
             {
