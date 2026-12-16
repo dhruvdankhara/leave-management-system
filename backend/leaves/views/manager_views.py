@@ -7,7 +7,7 @@ from accounts.models import User
 from accounts.utils import APIResponse
 from leaves.models import Leave
 from django.db.models import Count, Q
-from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves
+from leaves.services import ANNUAL_LEAVE_LIMIT, get_used_annual_leaves, send_leave_status_email
 
 
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
@@ -56,7 +56,7 @@ class ManagerLeavesView(View):
 class ApproveLeavesView(View):
     def post(self, request, leave_id):
         try:
-            leave = Leave.objects.get(id=leave_id)
+            leave = Leave.objects.select_related("user_id").get(id=leave_id)
         except Leave.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "Leave not found")
 
@@ -78,6 +78,7 @@ class ApproveLeavesView(View):
         leave.reviewed_by = request.user
         leave.reviewed_at = timezone.now()
         leave.save()
+        send_leave_status_email(leave)
 
         response_data = {
             "leave": {
@@ -114,7 +115,7 @@ class RejectLeaveView(View):
             return APIResponse.error(HTTPStatus.BAD_REQUEST, "Rejection reason is required")
 
         try:
-            leave = Leave.objects.get(id=leave_id)
+            leave = Leave.objects.select_related("user_id").get(id=leave_id)
         except Leave.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "Leave not found")
 
@@ -126,6 +127,7 @@ class RejectLeaveView(View):
         leave.reviewed_at = timezone.now()
         leave.rejection_reason = rejection_reason
         leave.save()
+        send_leave_status_email(leave)
 
         response_data = {
             "leave": {
