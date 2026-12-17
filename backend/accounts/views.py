@@ -1,5 +1,4 @@
 from http import HTTPStatus
-import json
 from accounts.forms import (
     ForgotPasswordForm,
     LoginForm,
@@ -9,12 +8,64 @@ from accounts.forms import (
 )
 from accounts.models import User, Otp, PasswordResetToken
 import random
-from accounts.utils import send_otp_email, generate_jwt_token, decode_jwt_token, APIResponse
+from accounts.utils import (
+    APIResponse,
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    PAGE_SIZE_OPTIONS,
+    decode_jwt_token,
+    generate_jwt_token,
+    send_otp_email,
+)
 import jwt
 from django.contrib.auth import get_user_model
 from accounts.decorators import token_required, ParseBodyToJson
 from django.views import View
 from django.utils.decorators import method_decorator
+from leaves.models import Leave
+from leaves.services import (
+    ALLOW_PAST_DATES,
+    ANNUAL_LEAVE_LIMIT,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_REJECTION_REASON_LENGTH,
+)
+
+
+def choices_to_list(choices):
+    return [{"value": value, "label": label} for value, label in choices]
+
+
+class ConstraintsView(View):
+    def get(self, request):
+        assignable_roles = [
+            choice
+            for choice in User.Role.choices
+            if choice[0] != User.Role.SUPER_ADMIN
+        ]
+        data = {
+            "roles": choices_to_list(User.Role.choices),
+            "assignable_roles": choices_to_list(assignable_roles),
+            "leave_types": choices_to_list(Leave.LeaveType.choices),
+            "leave_statuses": choices_to_list(Leave.LeaveStatus.choices),
+            "user_statuses": [
+                {"value": "true", "label": "Active"},
+                {"value": "false", "label": "Inactive"},
+            ],
+            "annual_leave_limit": ANNUAL_LEAVE_LIMIT,
+            "max_description_length": MAX_DESCRIPTION_LENGTH,
+            "max_rejection_reason_length": MAX_REJECTION_REASON_LENGTH,
+            "allow_past_dates": ALLOW_PAST_DATES,
+            "pagination": {
+                "default_page_size": DEFAULT_PAGE_SIZE,
+                "max_page_size": MAX_PAGE_SIZE,
+                "page_size_options": PAGE_SIZE_OPTIONS,
+            },
+        }
+        return APIResponse.success(
+            HTTPStatus.OK,
+            "Constraints fetched successfully",
+            data,
+        )
 
 
 @method_decorator(ParseBodyToJson(), name="dispatch")
@@ -54,11 +105,11 @@ class Login(View):
         email = form.cleaned_data.get("email")
         password = form.cleaned_data.get("password")
 
-        User = get_user_model()
+        UserModel = get_user_model()
 
         try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
+            user = UserModel.objects.get(email=email)
+        except UserModel.DoesNotExist:
             return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid email or password.")
 
         is_correct = user.check_password(str(password))
@@ -66,16 +117,19 @@ class Login(View):
         if not is_correct:
             return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid email or password.")
 
+        if not user.is_active:
+            return APIResponse.error(HTTPStatus.FORBIDDEN, "User account is inactive.")
+
         token = generate_jwt_token({"email": str(email)})
 
         response = APIResponse.success(
             HTTPStatus.OK, "Login successful", {"token": token, "user": {
-                "id": user.id,  # type: ignore
+                "id": user.pk,
                 "name": user.name,  # type: ignore
                 "email": user.email,
                 "role": user.role  # type: ignore
             }})
-        response.set_cookie(key="token", value=token,  # type: ignore
+        response.set_cookie(key="token", value=token,
                             httponly=True, samesite="Strict")
         return response
 

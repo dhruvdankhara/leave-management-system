@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAppSelector } from "@/store/hooks";
 import { PaginationMeta } from "@/types/api";
 
 type PageToken = number | "ellipsis-start" | "ellipsis-end";
@@ -63,9 +64,14 @@ export function DataPagination({
   pagination,
   onPageChange,
   onPageSizeChange,
-  pageSizeOptions = [1, 5, 10],
+  pageSizeOptions,
   isLoading = false,
 }: DataPaginationProps) {
+  const constraintOptions = useAppSelector(
+    (state) => state.constraints.data.pagination.page_size_options,
+  );
+  const resolvedPageSizeOptions = pageSizeOptions ?? constraintOptions;
+
   if (!pagination || pagination.total_items === 0) {
     return null;
   }
@@ -78,7 +84,7 @@ export function DataPagination({
   const tokens = getPageTokens(page, total_pages);
 
   return (
-    <div className="flex items-center justify-between gap-3 pt-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
       <div className="text-muted-foreground flex items-center gap-3 text-sm">
         <span>
           Showing {startItem}–{endItem} of {total_items}
@@ -100,7 +106,7 @@ export function DataPagination({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {pageSizeOptions.map((option) => (
+                {resolvedPageSizeOptions.map((option) => (
                   <SelectItem key={option} value={String(option)}>
                     {option}
                   </SelectItem>

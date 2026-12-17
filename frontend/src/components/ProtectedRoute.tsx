@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppSelector } from "@/store/hooks";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { getRoleHomePath } from "@/components/providers/AuthProvider";
 
@@ -15,7 +15,6 @@ export function ProtectedRoute({
   allowedRoles,
 }: ProtectedRouteProps) {
   const router = useRouter();
-  const pathname = usePathname();
   const { user, isLoading } = useAppSelector((state) => state.auth);
 
   useEffect(() => {
@@ -29,7 +28,7 @@ export function ProtectedRoute({
     if (allowedRoles && !allowedRoles.includes(user.role)) {
       router.replace(getRoleHomePath(user.role));
     }
-  }, [user, isLoading, router, pathname, allowedRoles]);
+  }, [user, isLoading, router, allowedRoles]);
 
   if (isLoading) {
     return <div>Loading...</div>;

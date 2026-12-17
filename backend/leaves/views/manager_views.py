@@ -4,61 +4,36 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
-from accounts.utils import APIResponse, paginate_queryset
+from accounts.utils import APIResponse, paginate_queryset, apply_user_filters,  resolve_date_filters
 from leaves.forms import RejectLeaveForm
 from leaves.models import Leave
 from django.db.models import Count, Q
 from leaves.services import (
-    ANNUAL_LEAVE_LIMIT,
     get_remaining_annual_leaves,
-    get_used_annual_leaves,
+    get_user_leave_stats,
     send_leave_status_email,
+    apply_leave_filters,
+    serialize_leave,
 )
 
 
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerLeavesView(View):
     def get(self, request):
-        status_filter = request.GET.get("status", "").strip().upper()
         leaves = Leave.objects.select_related("user_id", "reviewed_by").all()
+        leaves, err = apply_leave_filters(
+            leaves,
+            request,
+            allow_employee_filter=True,
+            allow_user_search=True,
+        )
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
 
-        if status_filter and status_filter != "ALL":
-            if status_filter not in Leave.LeaveStatus.values:
-                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid status filter")
-            leaves = leaves.filter(status=status_filter)
-
-        leaves = leaves.order_by("-start_date", "-created_at")
+        leaves = leaves.order_by("-start_date", "-created_at")  # type: ignore
         paginated_leaves, pagination = paginate_queryset(leaves, request)
-
-        data = [
-            {
-                "id": leave.id,  # type: ignore
-                "user": {
-                    "id": leave.user_id.id,
-                    "name": leave.user_id.name,
-                    "email": leave.user_id.email,
-                },
-                "description": leave.description,
-                "leave_type": leave.leave_type,
-                "start_date": leave.start_date,
-                "end_date": leave.end_date,
-                "duration": leave.duration,
-                "status": leave.status,
-                "rejection_reason": leave.rejection_reason,
-                "reviewed_by": (
-                    {
-                        "id": leave.reviewed_by.id,
-                        "name": leave.reviewed_by.name,
-                    }
-                    if leave.reviewed_by
-                    else None
-                ),
-                "reviewed_at": leave.reviewed_at,
-                "created_at": leave.created_at,
-                "updated_at": leave.updated_at,
-            }
-            for leave in paginated_leaves
-        ]
+        data = [serialize_leave(leave, include_user=True)
+                for leave in paginated_leaves]
 
         return APIResponse.success(
             HTTPStatus.OK,
@@ -106,8 +81,8 @@ class ApproveLeavesView(View):
 
         response_data = {
             "leave": {
-                "id": leave.id,  # type: ignore
-                "user_id": leave.user_id.id,
+                "id": leave.pk,
+                "user_id": leave.user_id.pk,
                 "description": leave.description,
                 "leave_type": leave.leave_type,
                 "start_date": leave.start_date.isoformat(),
@@ -157,8 +132,8 @@ class RejectLeaveView(View):
 
         response_data = {
             "leave": {
-                "id": leave.id,  # type: ignore
-                "user_id": leave.user_id.id,
+                "id": leave.pk,
+                "user_id": leave.user_id.pk,
                 "description": leave.description,
                 "leave_type": leave.leave_type,
                 "start_date": leave.start_date.isoformat(),
@@ -182,11 +157,27 @@ class RejectLeaveView(View):
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerDashboardView(View):
     def get(self, request):
-        today = timezone.localdate()
+        date_ranges, _, _, err = resolve_date_filters(request)
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
 
-        counts = Leave.objects.aggregate(
+        today = timezone.localdate()
+        leaves = Leave.objects.select_related("user_id", "reviewed_by").all()
+
+        for range_start, range_end in date_ranges:  # type: ignore
+            if range_start:
+                leaves = leaves.filter(end_date__gte=range_start)
+            if range_end:
+                leaves = leaves.filter(start_date__lte=range_end)
+
+        counts = leaves.aggregate(
+            total_leaves=Count("id"),
             pending_requests=Count(
                 "id", filter=Q(status=Leave.LeaveStatus.PENDING)),
+            approved_leaves=Count(
+                "id", filter=Q(status=Leave.LeaveStatus.APPROVED)),
+            rejected_leaves=Count(
+                "id", filter=Q(status=Leave.LeaveStatus.REJECTED)),
             approved_today=Count(
                 "id",
                 filter=Q(
@@ -195,7 +186,15 @@ class ManagerDashboardView(View):
                 ),
             ),
         )
-        total_employees = User.objects.filter(role=User.Role.EMPLOYEE).count()
+        employee_counts = User.objects.filter(role=User.Role.EMPLOYEE).aggregate(
+            total_employees=Count("id"),
+            active_employees=Count("id", filter=Q(is_active=True)),
+        )
+
+        recent_pending_leaves = [
+            serialize_leave(leave, include_user=True)
+            for leave in leaves.filter(status=Leave.LeaveStatus.PENDING).order_by("-created_at")[:5]
+        ]
 
         return APIResponse.success(
             HTTPStatus.OK,
@@ -203,7 +202,12 @@ class ManagerDashboardView(View):
             {
                 "pending_requests": counts["pending_requests"],
                 "approved_today": counts["approved_today"],
-                "total_employees": total_employees,
+                "total_employees": employee_counts["total_employees"],
+                "approved_leaves": counts["approved_leaves"],
+                "rejected_leaves": counts["rejected_leaves"],
+                "total_leaves": counts["total_leaves"],
+                "active_employees": employee_counts["active_employees"],
+                "recent_pending_leaves": recent_pending_leaves,
             },
         )
 
@@ -211,11 +215,22 @@ class ManagerDashboardView(View):
 @method_decorator([token_required(), role_required(User.Role.MANAGER)], name="dispatch")
 class ManagerEmployeesView(View):
     def get(self, request):
-        employees = (
-            User.objects.filter(role=User.Role.EMPLOYEE)
-            .values("id", "name", "email", "is_active", "created_at")
-            .order_by("id")
-        )
+        employees = User.objects.filter(role=User.Role.EMPLOYEE)
+        employees, err = apply_user_filters(employees, request)
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
+
+        employees = employees.values(  # type: ignore
+            "id", "name", "email", "is_active", "created_at"
+        ).order_by("id")
+
+        if request.GET.get("all", "").strip().lower() == "true":
+            return APIResponse.success(
+                HTTPStatus.OK,
+                "Employees fetched successfully",
+                {"employees": list(employees), "pagination": None},
+            )
+
         paginated_employees, pagination = paginate_queryset(employees, request)
         return APIResponse.success(
             HTTPStatus.OK,
@@ -233,68 +248,36 @@ class ManagerEmployeeStatsView(View):
         except User.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "Employee not found")
 
-        used_leaves = get_used_annual_leaves(employee)
-        remaining_leave = max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
+        _, resolved_year, _, date_err = resolve_date_filters(request)
+        if date_err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, date_err)
 
-        counts = Leave.objects.filter(user_id=employee).aggregate(
-            approved_leaves=Count("id", filter=Q(
-                status=Leave.LeaveStatus.APPROVED)),
-            pending_leaves=Count("id", filter=Q(
-                status=Leave.LeaveStatus.PENDING)),
-            rejected_leaves=Count("id", filter=Q(
-                status=Leave.LeaveStatus.REJECTED)),
-        )
+        stats = get_user_leave_stats(employee, year=resolved_year)
 
         leaves = (
             Leave.objects.filter(user_id=employee)
             .select_related("reviewed_by")
-            .order_by("-start_date", "-created_at")
         )
-        paginated_leaves, pagination = paginate_queryset(leaves, request)
+        leaves, err = apply_leave_filters(leaves, request)
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
 
-        leave_data = [
-            {
-                "id": leave.id,  # type: ignore
-                "description": leave.description,
-                "leave_type": leave.leave_type,
-                "start_date": leave.start_date,
-                "end_date": leave.end_date,
-                "duration": leave.duration,
-                "status": leave.status,
-                "rejection_reason": leave.rejection_reason,
-                "reviewed_by": (
-                    {
-                        "id": leave.reviewed_by.id,
-                        "name": leave.reviewed_by.name,
-                    }
-                    if leave.reviewed_by
-                    else None
-                ),
-                "reviewed_at": leave.reviewed_at,
-                "created_at": leave.created_at,
-            }
-            for leave in paginated_leaves
-        ]
+        leaves = leaves.order_by("-start_date", "-created_at")  # type: ignore
+        paginated_leaves, pagination = paginate_queryset(leaves, request)
+        leave_data = [serialize_leave(leave) for leave in paginated_leaves]
 
         return APIResponse.success(
             HTTPStatus.OK,
             "Employee leave statistics fetched successfully",
             {
                 "employee": {
-                    "id": employee.id,  # type: ignore
+                    "id": employee.pk,
                     "name": employee.name,
                     "email": employee.email,
                     "is_active": employee.is_active,
                     "created_at": employee.created_at,
                 },
-                "stats": {
-                    "annual_leave_limit": ANNUAL_LEAVE_LIMIT,
-                    "used_leaves": used_leaves,
-                    "remaining_leave": remaining_leave,
-                    "approved_leaves": counts["approved_leaves"],
-                    "pending_leaves": counts["pending_leaves"],
-                    "rejected_leaves": counts["rejected_leaves"],
-                },
+                "stats": stats,
                 "leaves": leave_data,
                 "pagination": pagination,
             },

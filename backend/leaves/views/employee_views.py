@@ -4,33 +4,34 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from accounts.decorators import ParseBodyToJson, role_required, token_required
 from accounts.models import User
-from accounts.utils import APIResponse, paginate_queryset
+from accounts.utils import APIResponse, paginate_queryset, resolve_date_filters
 from leaves.forms import ApplyLeaveForm
 from leaves.models import Leave
-from leaves.services import get_remaining_annual_leaves
+from leaves.services import (
+    ANNUAL_LEAVE_LIMIT,
+    apply_leave_filters,
+    get_used_annual_leaves,
+    serialize_leave,
+)
 
 
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
 class ApplyLeaveView(View):
     def get(self, request):
-        status_filter = request.GET.get("status", "").strip().upper()
-        leaves = Leave.objects.filter(user_id=request.user)
+        leaves = Leave.objects.filter(
+            user_id=request.user).select_related("reviewed_by")
+        leaves, err = apply_leave_filters(leaves, request)
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
 
-        if status_filter and status_filter != "ALL":
-            if status_filter not in Leave.LeaveStatus.values:
-                return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid status filter")
-            leaves = leaves.filter(status=status_filter)
-
-        leaves = leaves.values(
-            "id", "description", "leave_type", "start_date", "end_date", "duration", "status", "created_at"
-        ).order_by("-created_at", "-start_date")
-
+        leaves = leaves.order_by("-created_at", "-start_date")  # type: ignore
         paginated_leaves, pagination = paginate_queryset(leaves, request)
+        data = [serialize_leave(leave) for leave in paginated_leaves]
 
         return APIResponse.success(
             HTTPStatus.OK,
             "All leaves fetched successfully",
-            {"leaves": list(paginated_leaves), "pagination": pagination},
+            {"leaves": data, "pagination": pagination},
         )
 
     @method_decorator(ParseBodyToJson())
@@ -60,15 +61,8 @@ class ApplyLeaveView(View):
 
         response_data = {
             "leave": {
-                "id": leave.id,  # type: ignore
-                "user_id": leave.user_id.id,
-                "description": leave.description,
-                "leave_type": leave.leave_type,
-                "start_date": leave.start_date.isoformat(),
-                "end_date": leave.end_date.isoformat(),
-                "duration": leave.duration,
-                "status": leave.status,
-                "created_at": leave.created_at.isoformat(),
+                **serialize_leave(leave),
+                "user_id": leave.user_id.pk,
             }
         }
         return APIResponse.success(
@@ -86,7 +80,7 @@ class CancelLeaveView(View):
         except Leave.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "Leave not found")
 
-        if leave.user_id.id != request.user.id:
+        if leave.user_id.pk != request.user.id:
             return APIResponse.error(HTTPStatus.FORBIDDEN, "You can only cancel your own leave")
 
         if leave.status != Leave.LeaveStatus.PENDING:
@@ -97,15 +91,8 @@ class CancelLeaveView(View):
 
         response_data = {
             "leave": {
-                "id": leave.id,  # type: ignore
-                "user_id": leave.user_id.id,
-                "description": leave.description,
-                "leave_type": leave.leave_type,
-                "start_date": leave.start_date.isoformat(),
-                "end_date": leave.end_date.isoformat(),
-                "duration": leave.duration,
-                "status": leave.status,
-                "created_at": leave.created_at.isoformat(),
+                **serialize_leave(leave),
+                "user_id": leave.user_id.pk,
             }
         }
         return APIResponse.success(
@@ -118,14 +105,37 @@ class CancelLeaveView(View):
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
 class EmployeeDashboardView(View):
     def get(self, request):
-        remaining_leave = get_remaining_annual_leaves(request.user)
+        date_ranges, resolved_year, _, err = resolve_date_filters(request)
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err)
 
-        counts = Leave.objects.filter(user_id=request.user).aggregate(
+        used_leaves = get_used_annual_leaves(request.user, year=resolved_year)
+        remaining_leave = max(0, ANNUAL_LEAVE_LIMIT - used_leaves)
+
+        leaves = Leave.objects.filter(
+            user_id=request.user).select_related("reviewed_by")
+        for range_start, range_end in date_ranges:  # type: ignore
+            if range_start:
+                leaves = leaves.filter(end_date__gte=range_start)
+            if range_end:
+                leaves = leaves.filter(start_date__lte=range_end)
+
+        counts = leaves.aggregate(
+            total_leaves=Count("id"),
             approved_leaves=Count(
                 "id", filter=Q(status=Leave.LeaveStatus.APPROVED)),
             pending_leaves=Count(
                 "id", filter=Q(status=Leave.LeaveStatus.PENDING)),
+            rejected_leaves=Count(
+                "id", filter=Q(status=Leave.LeaveStatus.REJECTED)),
+            cancelled_leaves=Count(
+                "id", filter=Q(status=Leave.LeaveStatus.CANCELLED)),
         )
+
+        recent_leaves = [
+            serialize_leave(leave)
+            for leave in leaves.order_by("-created_at", "-start_date")[:5]
+        ]
 
         return APIResponse.success(
             HTTPStatus.OK,
@@ -134,5 +144,11 @@ class EmployeeDashboardView(View):
                 "remaining_leave": remaining_leave,
                 "approved_leaves": counts["approved_leaves"],
                 "pending_leaves": counts["pending_leaves"],
+                "annual_leave_limit": ANNUAL_LEAVE_LIMIT,
+                "used_leaves": used_leaves,
+                "total_leaves": counts["total_leaves"],
+                "rejected_leaves": counts["rejected_leaves"],
+                "cancelled_leaves": counts["cancelled_leaves"],
+                "recent_leaves": recent_leaves,
             },
         )

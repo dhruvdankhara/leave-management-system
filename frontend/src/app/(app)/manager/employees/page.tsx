@@ -1,22 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
-
 import { DataPagination } from "@/components/DataPagination";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { FilterBar } from "@/components/FilterBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -25,364 +16,191 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  getApiErrorMessage,
-  getManagerEmployeesApi,
-  getManagerEmployeeStatsApi,
-} from "@/lib/api/client";
-import {
-  formatDisplayDate,
-  formatLeaveStatusLabel,
-  getStatusBadgeVariant,
-} from "@/lib/leave-utils";
-import {
-  ManagerEmployeeStatsApiType,
-  ManagerEmployeeType,
-  PaginationMeta,
-} from "@/types/api";
-import { ROLE } from "@/types/constrains";
-
-async function loadManagerEmployees(page: number, pageSize: number) {
-  const response = await getManagerEmployeesApi({ page, page_size: pageSize });
-  return {
-    employees: response.data?.employees ?? [],
-    pagination: response.data?.pagination ?? null,
-  };
-}
+import { getApiErrorMessage, getManagerEmployeesApi } from "@/lib/api/client";
+import { formatDisplayDate } from "@/lib/leave-utils";
+import { useAppSelector } from "@/store/hooks";
+import { ManagerEmployeeType, PaginationMeta } from "@/types/api";
 
 export default function ManagerEmployeesPage() {
+  const { user_statuses, pagination: paginationConfig } = useAppSelector(
+    (state) => state.constraints.data,
+  );
+
   const [employees, setEmployees] = useState<ManagerEmployeeType[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
   const [isLoading, setIsLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [isActiveFilter, setIsActiveFilter] = useState("ALL");
+  const [month, setMonth] = useState("ALL");
+  const [year, setYear] = useState("ALL");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(paginationConfig.default_page_size);
 
-  const [selectedEmployee, setSelectedEmployee] =
-    useState<ManagerEmployeeType | null>(null);
-  const [employeeStats, setEmployeeStats] =
-    useState<ManagerEmployeeStatsApiType | null>(null);
-  const [statsPageSize, setStatsPageSize] = useState(5);
-  const [isStatsLoading, setIsStatsLoading] = useState(false);
-
-  async function fetchEmployees() {
+  const fetchEmployees = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await loadManagerEmployees(page, pageSize);
-      setEmployees(data.employees);
-      setPagination(data.pagination);
+      const response = await getManagerEmployeesApi({
+        page,
+        page_size: pageSize,
+        search,
+        is_active: isActiveFilter,
+        month,
+        year,
+        start_date: startDate,
+        end_date: endDate,
+      });
+      setEmployees(response.data?.employees ?? []);
+      setPagination(response.data?.pagination ?? null);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to fetch employees"));
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [page, pageSize, search, isActiveFilter, month, year, startDate, endDate]);
 
   useEffect(() => {
-    (async () => {
-      setIsLoading(true);
-      try {
-        const data = await loadManagerEmployees(page, pageSize);
-        setEmployees(data.employees);
-        setPagination(data.pagination);
-      } catch (err) {
-        toast.error(getApiErrorMessage(err, "Failed to fetch employees"));
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-  }, [page, pageSize]);
+    const timer = setTimeout(() => {
+      void fetchEmployees();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchEmployees]);
 
-  async function fetchEmployeeStats(
-    employeeId: number,
-    targetPage: number,
-    targetPageSize: number,
-  ) {
-    setIsStatsLoading(true);
-    try {
-      const response = await getManagerEmployeeStatsApi(employeeId, {
-        page: targetPage,
-        page_size: targetPageSize,
-      });
-      setEmployeeStats(response.data);
-    } catch (err) {
-      toast.error(
-        getApiErrorMessage(err, "Failed to fetch employee leave statistics"),
-      );
-      setSelectedEmployee(null);
-    } finally {
-      setIsStatsLoading(false);
-    }
-  }
+  const hasActiveFilters =
+    Boolean(search) ||
+    isActiveFilter !== "ALL" ||
+    month !== "ALL" ||
+    year !== "ALL" ||
+    Boolean(startDate) ||
+    Boolean(endDate);
 
-  async function handleSelectEmployee(employee: ManagerEmployeeType) {
-    setSelectedEmployee(employee);
-    setEmployeeStats(null);
-    await fetchEmployeeStats(employee.id, 1, statsPageSize);
+  function handleReset() {
+    setSearch("");
+    setIsActiveFilter("ALL");
+    setMonth("ALL");
+    setYear("ALL");
+    setStartDate("");
+    setEndDate("");
+    setPage(1);
   }
 
   return (
-    <ProtectedRoute allowedRoles={[ROLE.MANAGER]}>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold">Employee Leave Statistics</h1>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" asChild>
-              <Link href="/manager">
-                <ArrowLeft />
-                Leaves
-              </Link>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => fetchEmployees()}
-              disabled={isLoading}
-            >
-              Refresh
-            </Button>
-          </div>
-        </div>
-
-        <div>
-          {isLoading ? (
-            <div>Loading...</div>
-          ) : employees.length === 0 ? (
-            <div>No employees found.</div>
-          ) : (
-            <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Joined</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {employees.map((employee) => (
-                    <TableRow
-                      key={employee.id}
-                      className="cursor-pointer"
-                      onClick={() => handleSelectEmployee(employee)}
-                    >
-                      <TableCell className="font-bold">{employee.id}</TableCell>
-                      <TableCell className="font-semibold">
-                        {employee.name}
-                      </TableCell>
-                      <TableCell>{employee.email}</TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            employee.is_active ? "default" : "destructive"
-                          }
-                        >
-                          {employee.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {formatDisplayDate(employee.created_at)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              <DataPagination
-                pagination={pagination}
-                onPageChange={setPage}
-                onPageSizeChange={(nextPageSize) => {
-                  setPageSize(nextPageSize);
-                  setPage(1);
-                }}
-                isLoading={isLoading}
-              />
-            </>
-          )}
-        </div>
-
-        <Dialog
-          open={Boolean(selectedEmployee)}
-          onOpenChange={(open) => {
-            if (!open) {
-              setSelectedEmployee(null);
-              setEmployeeStats(null);
-            }
-          }}
-        >
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-4xl">
-            <DialogHeader>
-              <DialogTitle>{selectedEmployee?.name} - Leave Stats</DialogTitle>
-            </DialogHeader>
-
-            {isStatsLoading ? (
-              <div>Loading...</div>
-            ) : (
-              employeeStats && (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-5 gap-3">
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>Remaining</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-xl font-bold">
-                          {employeeStats.stats.remaining_leave} /{" "}
-                          {employeeStats.stats.annual_leave_limit}
-                        </p>
-                      </CardContent>
-                    </Card>
-
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>Used</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-xl font-bold">
-                          {employeeStats.stats.used_leaves}
-                        </p>
-                      </CardContent>
-                    </Card>
-
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>Approved</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-xl font-bold">
-                          {employeeStats.stats.approved_leaves}
-                        </p>
-                      </CardContent>
-                    </Card>
-
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>Pending</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-xl font-bold">
-                          {employeeStats.stats.pending_leaves}
-                        </p>
-                      </CardContent>
-                    </Card>
-
-                    <Card size="sm">
-                      <CardHeader>
-                        <CardTitle>Rejected</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-xl font-bold">
-                          {employeeStats.stats.rejected_leaves}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <div className="space-y-2">
-                    <h3 className="font-bold">Past Leaves</h3>
-                    {employeeStats.leaves.length === 0 ? (
-                      <p>No leave records found.</p>
-                    ) : (
-                      <>
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>ID</TableHead>
-                              <TableHead>Type</TableHead>
-                              <TableHead>Dates</TableHead>
-                              <TableHead>Duraetion</TableHead>
-                              <TableHead>Reason</TableHead>
-                              <TableHead>Status</TableHead>
-                              <TableHead>Applied</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {employeeStats.leaves.map((leave) => (
-                              <TableRow key={leave.id}>
-                                <TableCell className="font-bold">
-                                  {leave.id}
-                                </TableCell>
-                                <TableCell>
-                                  {leave.leave_type
-                                    .split("_")
-                                    .join(" ")
-                                    .toLowerCase()}
-                                </TableCell>
-                                <TableCell>
-                                  <p>{formatDisplayDate(leave.start_date)}</p>
-                                  <p>{formatDisplayDate(leave.end_date)}</p>
-                                </TableCell>
-                                <TableCell>
-                                  {leave.duration}{" "}
-                                  {leave.duration === 1 ? "day" : "days"}
-                                </TableCell>
-                                <TableCell className="max-w-xs">
-                                  <p className="truncate">
-                                    {leave.description}
-                                  </p>
-                                </TableCell>
-                                <TableCell>
-                                  <Badge
-                                    variant={getStatusBadgeVariant(
-                                      leave.status,
-                                    )}
-                                  >
-                                    {formatLeaveStatusLabel(leave.status)}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell>
-                                  {formatDisplayDate(leave.created_at)}
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-
-                        <DataPagination
-                          pagination={employeeStats.pagination}
-                          pageSizeOptions={[5, 10, 20]}
-                          onPageChange={(nextPage) => {
-                            if (selectedEmployee) {
-                              fetchEmployeeStats(
-                                selectedEmployee.id,
-                                nextPage,
-                                statsPageSize,
-                              );
-                            }
-                          }}
-                          onPageSizeChange={(nextPageSize) => {
-                            setStatsPageSize(nextPageSize);
-                            if (selectedEmployee) {
-                              fetchEmployeeStats(
-                                selectedEmployee.id,
-                                1,
-                                nextPageSize,
-                              );
-                            }
-                          }}
-                          isLoading={isStatsLoading}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              )
-            )}
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setSelectedEmployee(null);
-                  setEmployeeStats(null);
-                }}
-              >
-                Close
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Employees</h1>
+        <Button variant="outline" onClick={fetchEmployees} disabled={isLoading}>
+          <RefreshCwIcon className={`${isLoading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
-    </ProtectedRoute>
+
+      <FilterBar
+        search={search}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
+        searchPlaceholder="Search name or email..."
+        selects={[
+          {
+            key: "is_active",
+            label: "Status",
+            value: isActiveFilter,
+            options: user_statuses,
+            onChange: (value) => {
+              setIsActiveFilter(value);
+              setPage(1);
+            },
+            allLabel: "All Statuses",
+          },
+        ]}
+        month={month}
+        onMonthChange={(value) => {
+          setMonth(value);
+          setPage(1);
+        }}
+        year={year}
+        onYearChange={(value) => {
+          setYear(value);
+          setPage(1);
+        }}
+        startDate={startDate}
+        endDate={endDate}
+        onDateRangeChange={(start, end) => {
+          setStartDate(start);
+          setEndDate(end);
+          setPage(1);
+        }}
+        onReset={handleReset}
+        hasActiveFilters={hasActiveFilters}
+      />
+
+      <div>
+        {isLoading ? (
+          <div className="py-10 text-center text-sm">Loading...</div>
+        ) : employees.length === 0 ? (
+          <div className="py-10 text-center text-sm">No employees found.</div>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>ID</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Joined</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {employees.map((employee) => (
+                  <TableRow key={employee.id}>
+                    <TableCell className="font-bold">{employee.id}</TableCell>
+                    <TableCell className="font-semibold">
+                      <Link
+                        href={`/manager/employees/${employee.id}`}
+                        className="hover:underline"
+                      >
+                        {employee.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{employee.email}</TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={employee.is_active ? "default" : "destructive"}
+                      >
+                        {employee.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      {formatDisplayDate(employee.created_at)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/manager/employees/${employee.id}`}>
+                          View Details
+                        </Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
+            <DataPagination
+              pagination={pagination}
+              onPageChange={setPage}
+              onPageSizeChange={(nextPageSize) => {
+                setPageSize(nextPageSize);
+                setPage(1);
+              }}
+              isLoading={isLoading}
+            />
+          </>
+        )}
+      </div>
+    </div>
   );
 }

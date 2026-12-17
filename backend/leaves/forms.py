@@ -1,17 +1,22 @@
 from django import forms
 from django.utils import timezone
 from leaves.models import Leave
-from leaves.services import ANNUAL_LEAVE_LIMIT, get_remaining_annual_leaves
+from leaves.services import (
+    ANNUAL_LEAVE_LIMIT,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_REJECTION_REASON_LENGTH,
+    get_remaining_annual_leaves,
+)
 from django.db.models import Q
 
 
 class ApplyLeaveForm(forms.Form):
     description = forms.CharField(
-        max_length=500,
+        max_length=MAX_DESCRIPTION_LENGTH,
         required=True,
         error_messages={
             "required": "Description is required.",
-            "max_length": "Description cannot exceed 500 characters.",
+            "max_length": f"Description cannot exceed {MAX_DESCRIPTION_LENGTH} characters.",
         },
     )
     leave_type = forms.ChoiceField(
@@ -100,11 +105,11 @@ class ApplyLeaveForm(forms.Form):
 
 class RejectLeaveForm(forms.Form):
     rejection_reason = forms.CharField(
-        max_length=500,
+        max_length=MAX_REJECTION_REASON_LENGTH,
         required=True,
         error_messages={
             "required": "Rejection reason is required",
-            "max_length": "Rejection reason cannot exceed 500 characters",
+            "max_length": f"Rejection reason cannot exceed {MAX_REJECTION_REASON_LENGTH} characters",
         },
     )
 

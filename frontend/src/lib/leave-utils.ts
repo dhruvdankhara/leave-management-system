@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { ConstraintOption } from "@/types/api";
 import { LEAVE_STATUS } from "@/types/constrains";
 
 export function getStatusBadgeVariant(status: string) {
@@ -8,19 +9,39 @@ export function getStatusBadgeVariant(status: string) {
   return "outline";
 }
 
-export function formatLeaveStatusLabel(status: string): string {
-  switch (status) {
-    case LEAVE_STATUS.PENDING:
-      return "Pending";
-    case LEAVE_STATUS.APPROVED:
-      return "Approved";
-    case LEAVE_STATUS.REJECTED:
-      return "Rejected";
-    case LEAVE_STATUS.CANCELLED:
-      return "Cancelled";
-    default:
-      return status;
-  }
+export function formatOptionLabel(
+  value: string,
+  options?: ConstraintOption[],
+): string {
+  const match = options?.find((item) => item.value === value);
+  if (match) return match.label;
+  return value
+    .split("_")
+    .map((part) =>
+      part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : "",
+    )
+    .join(" ");
+}
+
+export function formatLeaveStatusLabel(
+  status: string,
+  options?: ConstraintOption[],
+): string {
+  return formatOptionLabel(status, options);
+}
+
+export function formatLeaveTypeLabel(
+  leaveType: string,
+  options?: ConstraintOption[],
+): string {
+  return formatOptionLabel(leaveType, options);
+}
+
+export function formatRoleLabel(
+  role: string,
+  options?: ConstraintOption[],
+): string {
+  return formatOptionLabel(role, options);
 }
 
 export function formatDisplayDate(

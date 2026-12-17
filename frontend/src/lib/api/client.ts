@@ -1,6 +1,8 @@
 import axios from "axios";
 import { toast } from "sonner";
 import {
+  AdminDashboardType,
+  AdminUserDetailApiType,
   AdminUsersApiType,
   ApiErrorResponse,
   ApiResponse,
@@ -9,9 +11,12 @@ import {
   AssignableRoleType,
   AssignRoleResponseType,
   CancelLeaveResponseType,
+  ConstraintsType,
+  DateFilterParams,
   EmployeeDashboardType,
   EmployeeLeavesApiType,
   GetMeApiType,
+  LeaveFilterParams,
   LoginApiResponseType,
   LoginPayload,
   ManagerDashboardType,
@@ -19,9 +24,10 @@ import {
   ManagerEmployeeStatsApiType,
   ManagerLeaveActionResponseType,
   ManagerLeavesApiType,
-  PaginationParams,
   RegisterApiResponseType,
   RegisterPayload,
+  ToggleUserStatusResponseType,
+  UserFilterParams,
   VerifyOtpResponseType,
 } from "@/types/api";
 
@@ -62,6 +68,22 @@ api.interceptors.response.use(
   },
 );
 
+function cleanParams<T extends object>(params?: T) {
+  if (!params) return undefined;
+  const cleaned: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== "" &&
+      value !== "ALL"
+    ) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
 export function getApiErrorMessage(
   error: unknown,
   fallback = "Something went wrong. Please try again.",
@@ -86,7 +108,13 @@ export function getApiErrorMessage(
   return fallback;
 }
 
-// Auth APIs
+export const getConstraintsApi = async (): Promise<
+  ApiResponse<ConstraintsType>
+> => {
+  const response = await api.get<ApiResponse<ConstraintsType>>("/constraints/");
+  return response.data;
+};
+
 export const registerApi = async (
   payload: RegisterPayload,
 ): Promise<ApiResponse<RegisterApiResponseType>> => {
@@ -154,13 +182,33 @@ export const resetPasswordApi = async ({
   return response.data;
 };
 
-// Admin APIs
+export const getAdminDashboardApi = async (
+  params?: DateFilterParams,
+): Promise<ApiResponse<AdminDashboardType>> => {
+  const response = await api.get<ApiResponse<AdminDashboardType>>(
+    "/admin/dashboard/",
+    { params: cleanParams(params) },
+  );
+  return response.data;
+};
+
 export const getAllUsersApi = async (
-  params?: PaginationParams & { role?: string },
+  params?: UserFilterParams,
 ): Promise<ApiResponse<AdminUsersApiType>> => {
   const response = await api.get<ApiResponse<AdminUsersApiType>>(
     "/admin/users/",
-    { params },
+    { params: cleanParams(params) },
+  );
+  return response.data;
+};
+
+export const getAdminUserDetailApi = async (
+  userId: number,
+  params?: LeaveFilterParams,
+): Promise<ApiResponse<AdminUserDetailApiType>> => {
+  const response = await api.get<ApiResponse<AdminUserDetailApiType>>(
+    `/admin/users/${userId}/`,
+    { params: cleanParams(params) },
   );
   return response.data;
 };
@@ -176,13 +224,21 @@ export const assignRoleApi = async (
   return response.data;
 };
 
-// Employee APIs
+export const toggleUserStatusApi = async (
+  userId: number,
+): Promise<ApiResponse<ToggleUserStatusResponseType>> => {
+  const response = await api.post<ApiResponse<ToggleUserStatusResponseType>>(
+    `/admin/users/${userId}/status/`,
+  );
+  return response.data;
+};
+
 export const getEmployeeLeavesApi = async (
-  params?: PaginationParams & { status?: string },
+  params?: LeaveFilterParams,
 ): Promise<ApiResponse<EmployeeLeavesApiType>> => {
   const response = await api.get<ApiResponse<EmployeeLeavesApiType>>(
     "/employee/leaves/",
-    { params },
+    { params: cleanParams(params) },
   );
   return response.data;
 };
@@ -206,22 +262,22 @@ export const cancelLeaveApi = async (
   return response.data;
 };
 
-export const getEmployeeDashboardApi = async (): Promise<
-  ApiResponse<EmployeeDashboardType>
-> => {
+export const getEmployeeDashboardApi = async (
+  params?: DateFilterParams,
+): Promise<ApiResponse<EmployeeDashboardType>> => {
   const response = await api.get<ApiResponse<EmployeeDashboardType>>(
     "/employee/dashboard/",
+    { params: cleanParams(params) },
   );
   return response.data;
 };
 
-// Manager APIs
 export const getManagerLeavesApi = async (
-  params?: PaginationParams & { status?: string },
+  params?: LeaveFilterParams,
 ): Promise<ApiResponse<ManagerLeavesApiType>> => {
   const response = await api.get<ApiResponse<ManagerLeavesApiType>>(
     "/manager/leaves/",
-    { params },
+    { params: cleanParams(params) },
   );
   return response.data;
 };
@@ -246,32 +302,33 @@ export const rejectLeaveApi = async (
   return response.data;
 };
 
-export const getManagerDashboardApi = async (): Promise<
-  ApiResponse<ManagerDashboardType>
-> => {
+export const getManagerDashboardApi = async (
+  params?: DateFilterParams,
+): Promise<ApiResponse<ManagerDashboardType>> => {
   const response = await api.get<ApiResponse<ManagerDashboardType>>(
     "/manager/dashboard/",
+    { params: cleanParams(params) },
   );
   return response.data;
 };
 
 export const getManagerEmployeesApi = async (
-  params?: PaginationParams,
+  params?: UserFilterParams,
 ): Promise<ApiResponse<ManagerEmployeesApiType>> => {
   const response = await api.get<ApiResponse<ManagerEmployeesApiType>>(
     "/manager/employees/",
-    { params },
+    { params: cleanParams(params) },
   );
   return response.data;
 };
 
 export const getManagerEmployeeStatsApi = async (
   employeeId: number,
-  params?: PaginationParams,
+  params?: LeaveFilterParams,
 ): Promise<ApiResponse<ManagerEmployeeStatsApiType>> => {
   const response = await api.get<ApiResponse<ManagerEmployeeStatsApiType>>(
     `/manager/employees/${employeeId}/stats/`,
-    { params },
+    { params: cleanParams(params) },
   );
   return response.data;
 };

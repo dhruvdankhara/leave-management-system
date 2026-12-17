@@ -12,6 +12,49 @@ export interface PaginationParams {
   page_size?: number;
 }
 
+export interface DateFilterParams {
+  month?: string;
+  year?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface LeaveFilterParams extends PaginationParams, DateFilterParams {
+  status?: string;
+  leave_type?: string;
+  employee_id?: string | number;
+  search?: string;
+}
+
+export interface UserFilterParams extends PaginationParams, DateFilterParams {
+  role?: string;
+  is_active?: string;
+  search?: string;
+  all?: boolean;
+}
+
+export interface ConstraintOption {
+  value: string;
+  label: string;
+}
+
+export interface ConstraintsType {
+  roles: ConstraintOption[];
+  assignable_roles: ConstraintOption[];
+  leave_types: ConstraintOption[];
+  leave_statuses: ConstraintOption[];
+  user_statuses: ConstraintOption[];
+  annual_leave_limit: number;
+  max_description_length: number;
+  max_rejection_reason_length: number;
+  allow_past_dates: boolean;
+  pagination: {
+    default_page_size: number;
+    max_page_size: number;
+    page_size_options: number[];
+  };
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -85,9 +128,49 @@ export interface AdminUsersApiType {
   pagination: PaginationMeta;
 }
 
+export interface AdminDashboardType {
+  total_users: number;
+  active_users: number;
+  inactive_users: number;
+  employees_count: number;
+  managers_count: number;
+  admins_count: number;
+  leave_summary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    cancelled: number;
+  };
+  recent_users: AdminUserType[];
+}
+
+export interface LeaveStatsType {
+  annual_leave_limit: number;
+  used_leaves: number;
+  remaining_leave: number;
+  total_leaves: number;
+  approved_leaves: number;
+  pending_leaves: number;
+  rejected_leaves: number;
+  cancelled_leaves: number;
+}
+
+export interface AdminUserDetailApiType {
+  user: AdminUserType;
+  stats: LeaveStatsType;
+  leaves: EmployeeLeaveType[];
+  pagination: PaginationMeta;
+}
+
 export interface AssignRoleResponseType {
   id: number;
   role: AssignableRoleType | string;
+}
+
+export interface ToggleUserStatusResponseType {
+  id: number;
+  is_active: boolean;
 }
 
 export interface EmployeeLeaveType {
@@ -98,7 +181,14 @@ export interface EmployeeLeaveType {
   end_date: string;
   duration: number;
   status: LeaveStatus | string;
+  rejection_reason?: string | null;
+  reviewed_by?: {
+    id: number;
+    name: string;
+  } | null;
+  reviewed_at?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface EmployeeLeavesApiType {
@@ -126,15 +216,15 @@ export interface CancelLeaveResponseType {
 }
 
 export interface EmployeeDashboardType {
+  annual_leave_limit: number;
+  used_leaves: number;
   remaining_leave: number;
+  total_leaves: number;
   approved_leaves: number;
   pending_leaves: number;
-}
-
-export interface ManagerDashboardType {
-  pending_requests: number;
-  approved_today: number;
-  total_employees: number;
+  rejected_leaves: number;
+  cancelled_leaves: number;
+  recent_leaves: EmployeeLeaveType[];
 }
 
 export interface ManagerLeaveType {
@@ -158,6 +248,17 @@ export interface ManagerLeaveType {
   reviewed_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ManagerDashboardType {
+  pending_requests: number;
+  approved_today: number;
+  approved_leaves: number;
+  rejected_leaves: number;
+  total_leaves: number;
+  total_employees: number;
+  active_employees: number;
+  recent_pending_leaves: ManagerLeaveType[];
 }
 
 export interface ManagerLeavesApiType {
@@ -192,7 +293,7 @@ export interface ManagerEmployeeType {
 
 export interface ManagerEmployeesApiType {
   employees: ManagerEmployeeType[];
-  pagination: PaginationMeta;
+  pagination: PaginationMeta | null;
 }
 
 export interface ManagerEmployeeLeaveType {
@@ -214,14 +315,7 @@ export interface ManagerEmployeeLeaveType {
 
 export interface ManagerEmployeeStatsApiType {
   employee: ManagerEmployeeType;
-  stats: {
-    annual_leave_limit: number;
-    used_leaves: number;
-    remaining_leave: number;
-    approved_leaves: number;
-    pending_leaves: number;
-    rejected_leaves: number;
-  };
+  stats: LeaveStatsType;
   leaves: ManagerEmployeeLeaveType[];
   pagination: PaginationMeta;
 }

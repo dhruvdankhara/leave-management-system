@@ -1,17 +1,17 @@
-"use client";
-
-import { AppHeader } from "@/components/AppHeader";
+import { Suspense } from "react";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { Loader2 } from "lucide-react";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <ProtectedRoute>
-      <div className="flex min-h-screen w-full flex-col">
-        <AppHeader />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-6">
-          {children}
-        </main>
-      </div>
-    </ProtectedRoute>
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm">
+          <Loader2 className="animate-spin" /> Loading...
+        </div>
+      }
+    >
+      <ProtectedRoute>{children}</ProtectedRoute>
+    </Suspense>
   );
 }
