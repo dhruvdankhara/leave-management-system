@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { AlertCircle } from "lucide-react";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,34 +16,59 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { getApiErrorMessage, registerApi } from "@/lib/api/client";
+import { registerApi } from "@/lib/api/client";
+import {
+  applyApiErrors,
+  getConfirmPasswordRules,
+  getEmailRules,
+  getNameRules,
+  getNewPasswordRules,
+  NAME_MAX_LENGTH,
+} from "@/lib/validations/auth";
+
+interface RegisterFormValues {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}
 
 export default function RegisterPage() {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
   const router = useRouter();
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
+  const {
+    register,
+    handleSubmit,
+    getValues,
+    setError,
+    trigger,
+    formState: { errors, isSubmitting, touchedFields, isSubmitted },
+  } = useForm<RegisterFormValues>({
+    mode: "onTouched",
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
+  });
 
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
+  async function onSubmit(values: RegisterFormValues) {
+    setServerError("");
 
-    setIsSubmitting(true);
     try {
       const response = await registerApi({
-        name: name.trim(),
-        email: email.trim(),
-        password,
+        name: values.name.trim(),
+        email: values.email.trim().toLowerCase(),
+        password: values.password,
       });
 
       if (response.success) {
@@ -51,92 +78,129 @@ export default function RegisterPage() {
         router.push("/login");
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Registration failed."));
-    } finally {
-      setIsSubmitting(false);
+      const message = applyApiErrors(
+        err,
+        setError,
+        {
+          name: "name",
+          email: "email",
+          password: "password",
+        },
+        "Registration failed.",
+      );
+      if (message) {
+        setServerError(message);
+      }
     }
   }
 
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <CardTitle className="text-2xl font-bold">Create account</CardTitle>
+    <Card className="w-full border-0 bg-transparent py-0 shadow-none ring-0">
+      <CardHeader className="px-0 text-center">
+        <CardTitle className="text-3xl font-bold">Create account</CardTitle>
       </CardHeader>
-      <CardContent>
-        <form onSubmit={onSubmit} className="space-y-4">
-          {error && (
+
+      <CardContent className="px-0">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="space-y-4"
+        >
+          {serverError && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{serverError}</AlertDescription>
             </Alert>
           )}
 
           <FieldGroup className="gap-4">
-            <Field>
+            <Field data-invalid={Boolean(errors.name)}>
               <FieldLabel htmlFor="name">Full name</FieldLabel>
               <Input
                 id="name"
-                maxLength={30}
-                placeholder="your name"
-                required
+                className="h-11 px-4"
+                maxLength={NAME_MAX_LENGTH}
+                placeholder="Name"
                 type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                aria-invalid={Boolean(errors.name)}
+                {...register("name", getNameRules())}
               />
+              <FieldError errors={[errors.name]} />
             </Field>
 
-            <Field>
+            <Field data-invalid={Boolean(errors.email)}>
               <FieldLabel htmlFor="email">Email</FieldLabel>
               <Input
                 id="email"
-                placeholder="name@gmail.com"
-                required
+                className="h-11 px-4"
+                placeholder="Email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={Boolean(errors.email)}
+                {...register("email", getEmailRules())}
               />
+              <FieldError errors={[errors.email]} />
             </Field>
 
-            <Field>
+            <Field data-invalid={Boolean(errors.password)}>
               <FieldLabel htmlFor="password">Password</FieldLabel>
-              <Input
+              <PasswordInput
                 id="password"
-                placeholder="Create password"
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                className="h-11"
+                placeholder="Password"
+                aria-invalid={Boolean(errors.password)}
+                {...register("password", {
+                  ...getNewPasswordRules("Password"),
+                  onChange: () => {
+                    if (
+                      touchedFields.confirmPassword ||
+                      isSubmitted ||
+                      getValues("confirmPassword")
+                    ) {
+                      void trigger("confirmPassword");
+                    }
+                  },
+                })}
               />
+              <FieldError errors={[errors.password]} />
             </Field>
 
-            <Field>
+            <Field data-invalid={Boolean(errors.confirmPassword)}>
               <FieldLabel htmlFor="confirmPassword">
                 Confirm password
               </FieldLabel>
-              <Input
+              <PasswordInput
                 id="confirmPassword"
-                placeholder="re-enter your password"
-                required
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="h-11"
+                placeholder="Confirm password"
+                aria-invalid={Boolean(errors.confirmPassword)}
+                {...register(
+                  "confirmPassword",
+                  getConfirmPasswordRules(
+                    () => getValues("password"),
+                    "password",
+                  ),
+                )}
               />
+              <FieldError errors={[errors.confirmPassword]} />
             </Field>
 
-            <Button size="lg" type="submit" disabled={isSubmitting}>
+            <Button
+              className="h-11 w-full"
+              size="lg"
+              type="submit"
+              disabled={isSubmitting}
+            >
               {isSubmitting ? "Creating account..." : "Create account"}
             </Button>
           </FieldGroup>
         </form>
       </CardContent>
-      <CardFooter className="justify-center">
-        <p>
-          Already have account?{" "}
-          <Link
-            href="/login"
-            className="text-foreground font-medium underline-offset-4 hover:underline"
-          >
-            Sign in
+
+      <CardFooter className="justify-center px-0">
+        <p className="text-muted-foreground text-xs">
+          Already have an account?{" "}
+          <Link href="/login" className="text-primary font-medium">
+            Login
           </Link>
         </p>
       </CardFooter>

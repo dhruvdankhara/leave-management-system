@@ -3,196 +3,316 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { AlertCircle, ArrowLeft } from "lucide-react";
-
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputOTP,
   InputOTPGroup,
+  InputOTPSeparator,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import {
   forgotPasswordApi,
-  getApiErrorMessage,
   resetPasswordApi,
   verifyOtpApi,
 } from "@/lib/api/client";
+import {
+  applyApiErrors,
+  getConfirmPasswordRules,
+  getEmailRules,
+  getNewPasswordRules,
+  OTP_LENGTH,
+} from "@/lib/validations/auth";
 
 type Step = "email" | "otp" | "reset";
 
+interface EmailStepValues {
+  email: string;
+}
+
+interface OtpStepValues {
+  otp: string;
+}
+
+interface ResetStepValues {
+  newPassword: string;
+  confirmPassword: string;
+}
+
+const STEP_DESCRIPTIONS: Record<Step, string> = {
+  email: "Enter your email to receive a 6-digit verification code",
+  otp: "Enter the 6-digit verification code sent to your email",
+  reset: "Choose a new password for your account",
+};
+
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
+  const [submittedEmail, setSubmittedEmail] = useState("");
   const [resetToken, setResetToken] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
   const router = useRouter();
 
-  async function handleSendOtp(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
-    setIsSubmitting(true);
+  const emailForm = useForm<EmailStepValues>({
+    mode: "onTouched",
+    defaultValues: { email: "" },
+  });
+
+  const otpForm = useForm<OtpStepValues>({
+    mode: "onTouched",
+    defaultValues: { otp: "" },
+  });
+
+  const resetForm = useForm<ResetStepValues>({
+    mode: "onTouched",
+    defaultValues: { newPassword: "", confirmPassword: "" },
+  });
+
+  async function handleSendOtp(values: EmailStepValues) {
+    setServerError("");
+    const normalizedEmail = values.email.trim().toLowerCase();
 
     try {
-      const response = await forgotPasswordApi(email.trim());
+      const response = await forgotPasswordApi(normalizedEmail);
       if (response.success) {
+        setSubmittedEmail(normalizedEmail);
+        otpForm.reset({ otp: "" });
         toast.success(response.message || "OTP sent to your email.");
         setStep("otp");
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Unable to send OTP."));
-    } finally {
-      setIsSubmitting(false);
+      const message = applyApiErrors(
+        err,
+        emailForm.setError,
+        { email: "email" },
+        "Unable to send OTP.",
+      );
+      if (message) {
+        setServerError(message);
+      }
     }
   }
 
-  async function handleVerifyOtp(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
+  async function handleVerifyOtp(values: OtpStepValues) {
+    setServerError("");
 
-    if (otp.length !== 6) {
-      setError("Please enter the 6-digit OTP.");
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const response = await verifyOtpApi({
-        email: email.trim(),
-        otp,
+        email: submittedEmail,
+        otp: values.otp,
       });
       if (response.success && response.data?.token) {
         setResetToken(response.data.token);
+        resetForm.reset({ newPassword: "", confirmPassword: "" });
         toast.success(response.message || "OTP verified.");
         setStep("reset");
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Invalid OTP."));
-    } finally {
-      setIsSubmitting(false);
+      const message = applyApiErrors(
+        err,
+        otpForm.setError,
+        { otp: "otp" },
+        "Invalid OTP.",
+      );
+      if (message) {
+        setServerError(message);
+      }
     }
   }
 
-  async function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
+  async function handleResetPassword(values: ResetStepValues) {
+    setServerError("");
 
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
-    setIsSubmitting(true);
     try {
       const response = await resetPasswordApi({
         token: resetToken,
-        new_password: newPassword,
+        new_password: values.newPassword,
       });
       if (response.success) {
         toast.success(response.message || "Password reset successful.");
         router.push("/login");
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Unable to reset password."));
-    } finally {
-      setIsSubmitting(false);
+      const message = applyApiErrors(
+        err,
+        resetForm.setError,
+        { new_password: "newPassword" },
+        "Unable to reset password.",
+      );
+      if (message) {
+        setServerError(message);
+      }
     }
   }
 
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <CardTitle className="text-2xl font-semibold">Reset password</CardTitle>
+    <Card className="w-full border-0 bg-transparent py-0 shadow-none ring-0">
+      <CardHeader className="px-0 text-center">
+        <CardTitle className="text-3xl font-bold">Reset password</CardTitle>
+        <CardDescription>
+          {step === "otp" && submittedEmail
+            ? `Enter the 6-digit code sent to ${submittedEmail}`
+            : STEP_DESCRIPTIONS[step]}
+        </CardDescription>
       </CardHeader>
 
-      <CardContent>
-        {error && (
+      <CardContent className="px-0">
+        {serverError && (
           <Alert variant="destructive" className="mb-4">
-            <AlertCircle className="size-4" />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertCircle />
+            <AlertDescription>{serverError}</AlertDescription>
           </Alert>
         )}
 
         {step === "email" && (
-          <form onSubmit={handleSendOtp} className="space-y-4">
-            <FieldGroup>
-              <Field>
+          <form
+            onSubmit={emailForm.handleSubmit(handleSendOtp)}
+            noValidate
+            className="space-y-4"
+          >
+            <FieldGroup className="gap-4">
+              <Field data-invalid={Boolean(emailForm.formState.errors.email)}>
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <Input
                   id="email"
+                  className="h-11 px-4"
                   type="email"
-                  required
-                  placeholder="name@gmail.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  aria-invalid={Boolean(emailForm.formState.errors.email)}
+                  {...emailForm.register("email", getEmailRules())}
                 />
+                <FieldError errors={[emailForm.formState.errors.email]} />
               </Field>
 
               <Button
-                className="w-full"
+                className="h-11 w-full"
                 size="lg"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={emailForm.formState.isSubmitting}
               >
-                {isSubmitting ? "Sending OTP..." : "Send OTP"}
+                {emailForm.formState.isSubmitting
+                  ? "Sending OTP..."
+                  : "Send OTP"}
               </Button>
             </FieldGroup>
           </form>
         )}
 
         {step === "otp" && (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <FieldGroup>
-              <Field>
+          <form
+            onSubmit={otpForm.handleSubmit(handleVerifyOtp)}
+            noValidate
+            className="space-y-4"
+          >
+            <FieldGroup className="gap-4">
+              <Field data-invalid={Boolean(otpForm.formState.errors.otp)}>
                 <FieldLabel>Verification code</FieldLabel>
                 <div className="flex justify-center py-1">
-                  <InputOTP
-                    maxLength={6}
-                    value={otp}
-                    onChange={(value) => setOtp(value.replace(/\D/g, ""))}
-                  >
-                    <InputOTPGroup>
-                      <InputOTPSlot index={0} />
-                      <InputOTPSlot index={1} />
-                      <InputOTPSlot index={2} />
-                      <InputOTPSlot index={3} />
-                      <InputOTPSlot index={4} />
-                      <InputOTPSlot index={5} />
-                    </InputOTPGroup>
-                  </InputOTP>
+                  <Controller
+                    control={otpForm.control}
+                    name="otp"
+                    rules={{
+                      required: "Verification code is required.",
+                      pattern: {
+                        value: /^\d+$/,
+                        message: "Verification code must contain only digits.",
+                      },
+                      validate: (value) =>
+                        value.length === OTP_LENGTH ||
+                        `Please enter the ${OTP_LENGTH}-digit verification code.`,
+                    }}
+                    render={({ field, fieldState }) => (
+                      <InputOTP
+                        maxLength={OTP_LENGTH}
+                        value={field.value}
+                        onBlur={field.onBlur}
+                        onChange={(value) =>
+                          field.onChange(value.replace(/\D/g, ""))
+                        }
+                      >
+                        <InputOTPGroup>
+                          <InputOTPSlot
+                            index={0}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                          <InputOTPSlot
+                            index={1}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                        </InputOTPGroup>
+                        <InputOTPSeparator />
+                        <InputOTPGroup>
+                          <InputOTPSlot
+                            index={2}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                          <InputOTPSlot
+                            index={3}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                        </InputOTPGroup>
+                        <InputOTPSeparator />
+                        <InputOTPGroup>
+                          <InputOTPSlot
+                            index={4}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                          <InputOTPSlot
+                            index={5}
+                            className="size-11"
+                            aria-invalid={Boolean(fieldState.error)}
+                          />
+                        </InputOTPGroup>
+                      </InputOTP>
+                    )}
+                  />
                 </div>
+                <FieldError
+                  errors={[otpForm.formState.errors.otp]}
+                  className="text-center"
+                />
               </Field>
 
               <Button
+                className="h-11 w-full"
                 size="lg"
                 type="submit"
-                disabled={isSubmitting || otp.length !== 6}
+                disabled={otpForm.formState.isSubmitting}
               >
-                {isSubmitting ? "Verifying..." : "Verify OTP"}
+                {otpForm.formState.isSubmitting ? "Verifying..." : "Verify OTP"}
               </Button>
 
               <button
                 type="button"
                 onClick={() => {
                   setStep("email");
-                  setOtp("");
-                  setError("");
+                  otpForm.reset({ otp: "" });
+                  setServerError("");
                 }}
-                className="hover:underline"
+                className="text-muted-foreground hover:text-primary text-xs underline-offset-4 hover:underline"
               >
                 Change email
               </button>
@@ -201,49 +321,85 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === "reset" && (
-          <form onSubmit={handleResetPassword} className="space-y-4">
-            <FieldGroup className="gap-4">
-              <Field>
+          <form
+            onSubmit={resetForm.handleSubmit(handleResetPassword)}
+            noValidate
+            className="space-y-4"
+          >
+            <FieldGroup className="gap-3.5">
+              <Field
+                data-invalid={Boolean(resetForm.formState.errors.newPassword)}
+              >
                 <FieldLabel htmlFor="newPassword">New password</FieldLabel>
-                <Input
+                <PasswordInput
                   id="newPassword"
-                  type="password"
-                  required
-                  placeholder="Enter new password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="h-11"
+                  placeholder="New password"
+                  aria-invalid={Boolean(resetForm.formState.errors.newPassword)}
+                  {...resetForm.register("newPassword", {
+                    ...getNewPasswordRules("New password"),
+                    onChange: () => {
+                      if (
+                        resetForm.formState.touchedFields.confirmPassword ||
+                        resetForm.formState.isSubmitted ||
+                        resetForm.getValues("confirmPassword")
+                      ) {
+                        void resetForm.trigger("confirmPassword");
+                      }
+                    },
+                  })}
                 />
+                <FieldError errors={[resetForm.formState.errors.newPassword]} />
               </Field>
 
-              <Field>
+              <Field
+                data-invalid={Boolean(
+                  resetForm.formState.errors.confirmPassword,
+                )}
+              >
                 <FieldLabel htmlFor="confirmPassword">
                   Confirm new password
                 </FieldLabel>
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
-                  required
-                  placeholder="Re-enter new password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="h-11"
+                  placeholder="Confirm new password"
+                  aria-invalid={Boolean(
+                    resetForm.formState.errors.confirmPassword,
+                  )}
+                  {...resetForm.register(
+                    "confirmPassword",
+                    getConfirmPasswordRules(
+                      () => resetForm.getValues("newPassword"),
+                      "new password",
+                    ),
+                  )}
+                />
+                <FieldError
+                  errors={[resetForm.formState.errors.confirmPassword]}
                 />
               </Field>
 
               <Button
-                className="w-full"
+                className="h-11 w-full"
                 size="lg"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={resetForm.formState.isSubmitting}
               >
-                {isSubmitting ? "Resetting..." : "Reset password"}
+                {resetForm.formState.isSubmitting
+                  ? "Resetting..."
+                  : "Reset password"}
               </Button>
             </FieldGroup>
           </form>
         )}
       </CardContent>
 
-      <CardFooter className="justify-center">
-        <Link href="/login" className="inline-flex items-center gap-1.5">
+      <CardFooter className="justify-center px-0">
+        <Link
+          href="/login"
+          className="text-muted-foreground hover:text-primary inline-flex items-center gap-1.5 text-xs"
+        >
           <ArrowLeft className="size-3.5" />
           Back to sign in
         </Link>
