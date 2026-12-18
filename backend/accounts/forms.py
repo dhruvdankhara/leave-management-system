@@ -26,6 +26,25 @@ class RegisterForm(forms.ModelForm):
         return password
 
 
+class UpdateProfileForm(forms.Form):
+    name = forms.CharField(
+        min_length=2,
+        max_length=30,
+        required=True,
+        error_messages={
+            "required": "Name is required",
+            "min_length": "Name must be at least 2 characters",
+            "max_length": "Name must be at most 30 characters",
+        },
+    )
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError("Name is required")
+        return name
+
+
 class LoginForm(forms.Form):
     email = forms.EmailField(required=True)
     password = forms.CharField(required=True)

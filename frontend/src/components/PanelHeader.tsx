@@ -22,6 +22,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   leaves: "Leaves",
   employees: "Employees",
   apply: "Apply Leave",
+  profile: "Profile",
 };
 
 function getSegmentLabel(segment: string) {

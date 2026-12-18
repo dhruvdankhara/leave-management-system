@@ -2,7 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboardIcon, UsersIcon } from "lucide-react";
+import {
+  LayoutDashboardIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from "lucide-react";
 import { NavUser } from "@/components/nav-user";
 import {
   Sidebar,
@@ -28,6 +32,12 @@ const navItems = [
     href: "/admin/users",
     icon: UsersIcon,
     exact: false,
+  },
+  {
+    title: "Profile",
+    href: "/admin/profile",
+    icon: UserRoundIcon,
+    exact: true,
   },
 ];
 

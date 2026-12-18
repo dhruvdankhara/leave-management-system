@@ -9,6 +9,7 @@ import {
   LogOutIcon,
   MoonIcon,
   SunIcon,
+  UserRoundIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -25,6 +26,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { getRoleHomePath } from "@/components/providers/AuthProvider";
 import { getApiErrorMessage, logoutApi } from "@/lib/api/client";
 import { formatRoleLabel } from "@/lib/leave-utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -48,6 +50,8 @@ export function NavUser() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   if (!user) return null;
+
+  const profileHref = `${getRoleHomePath(user.role)}/profile`;
 
   async function handleLogout() {
     setIsLoggingOut(true);
@@ -106,6 +110,11 @@ export function NavUser() {
                 </div>
               </div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => router.push(profileHref)}>
+              <UserRoundIcon />
+              Profile
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() =>

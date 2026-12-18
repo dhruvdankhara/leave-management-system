@@ -90,6 +90,10 @@ export interface RegisterPayload {
   password: string;
 }
 
+export interface UpdateProfilePayload {
+  name: string;
+}
+
 export interface RegisterApiResponseType {
   user: {
     email: string;

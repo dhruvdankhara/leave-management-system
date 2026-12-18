@@ -27,6 +27,7 @@ import {
   RegisterApiResponseType,
   RegisterPayload,
   ToggleUserStatusResponseType,
+  UpdateProfilePayload,
   UserFilterParams,
   VerifyOtpResponseType,
 } from "@/types/api";
@@ -137,6 +138,16 @@ export const loginApi = async (
 
 export const getMeApi = async (): Promise<ApiResponse<GetMeApiType>> => {
   const response = await api.get<ApiResponse<GetMeApiType>>("/auth/me/");
+  return response.data;
+};
+
+export const updateProfileApi = async (
+  payload: UpdateProfilePayload,
+): Promise<ApiResponse<GetMeApiType>> => {
+  const response = await api.post<ApiResponse<GetMeApiType>>(
+    "/auth/profile/",
+    payload,
+  );
   return response.data;
 };
 

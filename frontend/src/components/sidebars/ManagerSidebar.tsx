@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   CalendarCheck2Icon,
   LayoutDashboardIcon,
+  UserRoundIcon,
   UsersIcon,
 } from "lucide-react";
 import { NavUser } from "@/components/nav-user";
@@ -38,6 +39,12 @@ const navItems = [
     href: "/manager/employees",
     icon: UsersIcon,
     exact: false,
+  },
+  {
+    title: "Profile",
+    href: "/manager/profile",
+    icon: UserRoundIcon,
+    exact: true,
   },
 ];
 

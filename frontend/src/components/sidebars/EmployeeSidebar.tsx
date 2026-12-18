@@ -6,6 +6,7 @@ import {
   CalendarDaysIcon,
   FilePlus2Icon,
   LayoutDashboardIcon,
+  UserRoundIcon,
 } from "lucide-react";
 import { NavUser } from "@/components/nav-user";
 import {
@@ -38,6 +39,12 @@ const navItems = [
     href: "/employee/apply",
     icon: FilePlus2Icon,
     exact: false,
+  },
+  {
+    title: "Profile",
+    href: "/employee/profile",
+    icon: UserRoundIcon,
+    exact: true,
   },
 ];
 

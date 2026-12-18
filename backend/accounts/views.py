@@ -5,6 +5,7 @@ from accounts.forms import (
     LoginForm,
     RegisterForm,
     ResetPasswordForm,
+    UpdateProfileForm,
     VerifyOtpForm,
 )
 from accounts.models import User, Otp, PasswordResetToken
@@ -156,6 +157,34 @@ class Logout(View):
         response = APIResponse.success(HTTPStatus.OK, "Logout successful")
         response.delete_cookie("token")
         return response
+
+
+@method_decorator([token_required(), ParseBodyToJson()], name="dispatch")
+class EditProfile(View):
+    def post(self, request):
+        data = request.parsed_body
+        form = UpdateProfileForm(data)
+
+        if not form.is_valid():
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid data", form.errors)
+
+        user = request.user
+        user.name = form.cleaned_data["name"]
+        user.save()
+
+        return APIResponse.success(
+            HTTPStatus.OK,
+            "Profile updated successfully",
+            {
+                "user": {
+                    "id": user.pk,
+                    "email": user.email,
+                    "name": user.name,
+                    "role": user.role,
+                    "is_active": user.is_active,
+                }
+            },
+        )
 
 
 @method_decorator(ParseBodyToJson(), name="dispatch")
