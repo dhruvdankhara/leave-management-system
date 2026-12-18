@@ -1,3 +1,4 @@
+from datetime import timedelta
 from http import HTTPStatus
 from accounts.forms import (
     ForgotPasswordForm,
@@ -12,6 +13,7 @@ from accounts.utils import (
     APIResponse,
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    OTP_EXPIRY_MINUTES,
     PAGE_SIZE_OPTIONS,
     decode_jwt_token,
     generate_jwt_token,
@@ -19,6 +21,7 @@ from accounts.utils import (
 )
 import jwt
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from accounts.decorators import token_required, ParseBodyToJson
 from django.views import View
 from django.utils.decorators import method_decorator
@@ -108,7 +111,7 @@ class Login(View):
         UserModel = get_user_model()
 
         try:
-            user = UserModel.objects.get(email=email)
+            user = UserModel.objects.get(email__iexact=email)
         except UserModel.DoesNotExist:
             return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid email or password.")
 
@@ -167,12 +170,15 @@ class ForgotPassword(View):
         email = form.cleaned_data["email"]
 
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
         except User.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "User not found")
 
         otp = random.randint(100000, 999999)
-        Otp.objects.update_or_create(user=user, defaults={"otp": otp})
+        Otp.objects.update_or_create(
+            user=user,
+            defaults={"otp": otp},
+        )
         print(f"OTP for {user.email} is {otp}")
 
         send_otp_email(user, otp)
@@ -193,7 +199,7 @@ class VerifyForgotPasswordOtp(View):
         otp = form.cleaned_data["otp"]
 
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email__iexact=email)
         except User.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "User not found")
 
@@ -201,6 +207,13 @@ class VerifyForgotPasswordOtp(View):
             otp_obj = Otp.objects.order_by('-created_at').get(user=user)
         except Otp.DoesNotExist:
             return APIResponse.error(HTTPStatus.NOT_FOUND, "User has no OTP")
+
+        if timezone.now() - otp_obj.created_at > timedelta(minutes=OTP_EXPIRY_MINUTES):
+            otp_obj.delete()
+            return APIResponse.error(
+                HTTPStatus.BAD_REQUEST,
+                "OTP has expired. Please request a new one.",
+            )
 
         if otp_obj.otp != otp:
             return APIResponse.error(HTTPStatus.BAD_REQUEST, "Invalid OTP")

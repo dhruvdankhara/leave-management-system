@@ -11,6 +11,7 @@ import jwt
 DEFAULT_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
 PAGE_SIZE_OPTIONS = [1, 5, 10, 20]
+OTP_EXPIRY_MINUTES = 10
 
 
 def paginate_queryset(queryset, request, default_page_size=DEFAULT_PAGE_SIZE, max_page_size=MAX_PAGE_SIZE):
@@ -205,7 +206,7 @@ def send_otp_email(user, otp):
     text_body = (
         f"Hi {user_name},\n\n"
         f"Your verification code is: {otp}\n\n"
-        "This code expires in 10 minutes. If you didn't request this, you can safely ignore this email."
+        f"This code expires in {OTP_EXPIRY_MINUTES} minutes. If you didn't request this, you can safely ignore this email."
     )
     send_templated_email(
         subject="Your verification code",

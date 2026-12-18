@@ -9,7 +9,7 @@ class UserManager(BaseUserManager):
 
         user = self.model(
             name=name,
-            email=self.normalize_email(email)
+            email=self.normalize_email(email).strip().lower()
         )
         user.set_password(password)
         user.save(using=self._db)

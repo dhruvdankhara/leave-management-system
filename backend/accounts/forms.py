@@ -12,9 +12,11 @@ class RegisterForm(forms.ModelForm):
         fields = ['name', 'email', 'password']
 
     def clean_email(self):
-        email = self.cleaned_data.get('email')
+        email = (self.cleaned_data.get('email') or '').strip().lower()
         if not email:
             raise forms.ValidationError("Email is required")
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("A user with this email already exists.")
         return email
 
     def clean_password(self):
@@ -29,9 +31,9 @@ class LoginForm(forms.Form):
     password = forms.CharField(required=True)
 
     def clean_email(self):
-        email = self.cleaned_data.get('email')
+        email = (self.cleaned_data.get('email') or '').strip().lower()
         if not email:
-            raise forms.ValidationError("EMail is required")
+            raise forms.ValidationError("Email is required")
         return email
 
     def clean_password(self):
@@ -51,7 +53,7 @@ class ForgotPasswordForm(forms.Form):
     )
 
     def clean_email(self):
-        email = (self.cleaned_data.get("email") or "").strip()
+        email = (self.cleaned_data.get("email") or "").strip().lower()
         if not email:
             raise forms.ValidationError("Email is required")
         return email
@@ -71,7 +73,7 @@ class VerifyOtpForm(forms.Form):
     )
 
     def clean_email(self):
-        email = (self.cleaned_data.get("email") or "").strip()
+        email = (self.cleaned_data.get("email") or "").strip().lower()
         if not email:
             raise forms.ValidationError("Email is required")
         return email
