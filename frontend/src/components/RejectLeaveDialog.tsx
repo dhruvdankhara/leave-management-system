@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { AlertCircleIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,10 +13,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldError } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { getApiErrorMessage, rejectLeaveApi } from "@/lib/api/client";
+import { rejectLeaveApi } from "@/lib/api/client";
+import { applyApiErrors } from "@/lib/validations/auth";
+import { getRequiredTextRules } from "@/lib/validations/leave";
 import { useAppSelector } from "@/store/hooks";
+
+interface RejectLeaveFormValues {
+  rejectionReason: string;
+}
 
 export function RejectLeaveDialog({
   leaveId,
@@ -27,41 +36,66 @@ export function RejectLeaveDialog({
   const maxLength = useAppSelector(
     (state) => state.constraints.data.max_rejection_reason_length,
   );
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [error, setError] = useState("");
-  const [isRejecting, setIsRejecting] = useState(false);
+
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm<RejectLeaveFormValues>({
+    mode: "onTouched",
+    defaultValues: {
+      rejectionReason: "",
+    },
+  });
+
+  const rejectionReasonValue = useWatch({
+    control,
+    name: "rejectionReason",
+  });
+
+  useEffect(() => {
+    if (!leaveId) {
+      reset({ rejectionReason: "" });
+    }
+  }, [leaveId, reset]);
 
   function handleClose() {
-    if (isRejecting) return;
-    setRejectionReason("");
-    setError("");
+    if (isSubmitting) return;
+    reset({ rejectionReason: "" });
     onClose();
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function onSubmit(values: RejectLeaveFormValues) {
     if (!leaveId) return;
 
-    const trimmed = rejectionReason.trim();
-    if (!trimmed) {
-      setError("Rejection reason is required.");
-      return;
-    }
-
-    setIsRejecting(true);
-    setError("");
+    clearErrors("root");
     try {
-      const response = await rejectLeaveApi(leaveId, trimmed);
+      const response = await rejectLeaveApi(
+        leaveId,
+        values.rejectionReason.trim(),
+      );
       if (response.success) {
         toast.success("Leave rejected successfully");
-        setRejectionReason("");
+        reset({ rejectionReason: "" });
         onClose();
         await onRejected();
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not reject leave"));
-    } finally {
-      setIsRejecting(false);
+      const message = applyApiErrors(
+        err,
+        setError,
+        {
+          rejection_reason: "rejectionReason",
+        },
+        "Could not reject leave",
+      );
+      if (message) {
+        setError("root", { type: "server", message });
+      }
     }
   }
 
@@ -77,20 +111,36 @@ export function RejectLeaveDialog({
           <DialogTitle>Reject Leave Request</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Field>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="space-y-4"
+        >
+          {errors.root?.message && (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertDescription>{errors.root.message}</AlertDescription>
+            </Alert>
+          )}
+
+          <Field data-invalid={Boolean(errors.rejectionReason)}>
+            <FieldLabel htmlFor="rejectionReason">Reason</FieldLabel>
             <Textarea
               id="rejectionReason"
-              required
               maxLength={maxLength}
               placeholder="Reason to reject the leave request"
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
+              aria-invalid={Boolean(errors.rejectionReason)}
+              {...register(
+                "rejectionReason",
+                getRequiredTextRules("Rejection reason", maxLength),
+              )}
             />
-            <div className="text-muted-foreground flex justify-end text-xs">
-              {rejectionReason.length} / {maxLength}
+            <div className="flex items-start justify-between gap-2">
+              <FieldError errors={[errors.rejectionReason]} />
+              <div className="text-muted-foreground ml-auto text-xs">
+                {(rejectionReasonValue ?? "").length} / {maxLength}
+              </div>
             </div>
-            {error && <FieldError>{error}</FieldError>}
           </Field>
 
           <DialogFooter>
@@ -98,12 +148,12 @@ export function RejectLeaveDialog({
               type="button"
               variant="outline"
               onClick={handleClose}
-              disabled={isRejecting}
+              disabled={isSubmitting}
             >
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" disabled={isRejecting}>
-              {isRejecting ? "Rejecting..." : "Confirm Rejection"}
+            <Button type="submit" variant="destructive" disabled={isSubmitting}>
+              {isSubmitting ? "Rejecting..." : "Confirm Rejection"}
             </Button>
           </DialogFooter>
         </form>

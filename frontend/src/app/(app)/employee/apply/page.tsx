@@ -3,13 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertCircleIcon, ArrowLeftIcon } from "lucide-react";
+import { format } from "date-fns";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { AlertCircleIcon, ArrowLeftIcon, CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -18,24 +31,120 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { applyLeaveApi, getApiErrorMessage } from "@/lib/api/client";
+import { applyLeaveApi } from "@/lib/api/client";
+import { applyApiErrors } from "@/lib/validations/auth";
+import { getRequiredTextRules } from "@/lib/validations/leave";
 import { useAppSelector } from "@/store/hooks";
 import { LeaveType } from "@/types/api";
 
-function getTodayDateString(): string {
+interface ApplyLeaveFormValues {
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  description: string;
+}
+
+function getTodayStart(): Date {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function parseDateValue(value?: string): Date | undefined {
+  if (!value) return undefined;
+  const parts = value.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined;
+  const date = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (
+    date.getFullYear() !== parts[0] ||
+    date.getMonth() !== parts[1] - 1 ||
+    date.getDate() !== parts[2]
+  ) {
+    return undefined;
+  }
+  return date;
 }
 
 function getDurationDays(startDate: string, endDate: string): number {
-  if (!startDate || !endDate) return 0;
-  const start = new Date(`${startDate}T00:00:00`);
-  const end = new Date(`${endDate}T00:00:00`);
+  const start = parseDateValue(startDate);
+  const end = parseDateValue(endDate);
+  if (!start || !end) return 0;
   const diff = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
   return diff > 0 ? diff : 0;
+}
+
+interface DatePickerFieldProps {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  error?: { message?: string };
+  minDate?: Date;
+  defaultMonth?: Date;
+}
+
+function DatePickerField({
+  id,
+  label,
+  placeholder,
+  value,
+  onChange,
+  onBlur,
+  error,
+  minDate,
+  defaultMonth,
+}: DatePickerFieldProps) {
+  const [open, setOpen] = useState(false);
+  const selectedDate = parseDateValue(value);
+
+  return (
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) {
+            onBlur();
+          }
+        }}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            aria-invalid={Boolean(error)}
+            className={cn(
+              "bg-input/50 hover:bg-input/70 dark:bg-input/50 dark:hover:bg-input/70 w-full justify-start border-transparent font-normal",
+              !selectedDate && "text-muted-foreground",
+            )}
+          >
+            <CalendarIcon className="size-4" />
+            <span>
+              {selectedDate
+                ? format(selectedDate, "dd MMM, yyyy")
+                : placeholder}
+            </span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={selectedDate}
+            defaultMonth={selectedDate ?? defaultMonth}
+            disabled={minDate ? { before: minDate } : undefined}
+            onSelect={(date) => {
+              onChange(date ? format(date, "yyyy-MM-dd") : "");
+              setOpen(false);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <FieldError errors={[error]} />
+    </Field>
+  );
 }
 
 export default function EmployeeApplyLeavePage() {
@@ -43,29 +152,52 @@ export default function EmployeeApplyLeavePage() {
   const { leave_types, max_description_length, allow_past_dates } =
     useAppSelector((state) => state.constraints.data);
 
-  const [leaveType, setLeaveType] = useState<string>(
-    leave_types[0]?.value ?? "CASUAL_LEAVE",
-  );
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [description, setDescription] = useState("");
-  const [formError, setFormError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
 
-  const todayStr = getTodayDateString();
-  const durationDays = getDurationDays(startDate, endDate);
+  const {
+    control,
+    register,
+    handleSubmit,
+    setValue,
+    setError,
+    trigger,
+    formState: { errors, isSubmitting, touchedFields, isSubmitted },
+  } = useForm<ApplyLeaveFormValues>({
+    mode: "onTouched",
+    defaultValues: {
+      leaveType: leave_types[0]?.value ?? "CASUAL_LEAVE",
+      startDate: "",
+      endDate: "",
+      description: "",
+    },
+  });
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFormError("");
-    setIsSubmitting(true);
+  const [startDateValue = "", endDateValue = "", descriptionValue = ""] =
+    useWatch({
+      control,
+      name: ["startDate", "endDate", "description"],
+    });
+
+  const today = getTodayStart();
+  const startDateObj = parseDateValue(startDateValue);
+  const endMinDate =
+    startDateObj && (allow_past_dates || startDateObj >= today)
+      ? startDateObj
+      : allow_past_dates
+        ? undefined
+        : today;
+
+  const durationDays = getDurationDays(startDateValue, endDateValue);
+
+  async function onSubmit(values: ApplyLeaveFormValues) {
+    setServerError("");
 
     try {
       const response = await applyLeaveApi({
-        leave_type: leaveType as LeaveType,
-        start_date: startDate,
-        end_date: endDate,
-        description: description.trim(),
+        leave_type: values.leaveType as LeaveType,
+        start_date: values.startDate,
+        end_date: values.endDate,
+        description: values.description.trim(),
       });
 
       if (response.success) {
@@ -73,9 +205,20 @@ export default function EmployeeApplyLeavePage() {
         router.push("/employee/leaves");
       }
     } catch (err) {
-      setFormError(getApiErrorMessage(err, "Could not submit leave request."));
-    } finally {
-      setIsSubmitting(false);
+      const message = applyApiErrors(
+        err,
+        setError,
+        {
+          leave_type: "leaveType",
+          start_date: "startDate",
+          end_date: "endDate",
+          description: "description",
+        },
+        "Could not submit leave request.",
+      );
+      if (message) {
+        setServerError(message);
+      }
     }
   }
 
@@ -92,60 +235,135 @@ export default function EmployeeApplyLeavePage() {
       </div>
 
       <div>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {formError && (
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="space-y-4"
+        >
+          {serverError && (
             <Alert variant="destructive">
               <AlertCircleIcon />
-              <AlertDescription>{formError}</AlertDescription>
+              <AlertDescription>{serverError}</AlertDescription>
             </Alert>
           )}
 
           <FieldGroup className="gap-4">
-            <Field>
+            <Field data-invalid={Boolean(errors.leaveType)}>
               <FieldLabel htmlFor="leaveType">Leave type</FieldLabel>
-              <Select value={leaveType} onValueChange={setLeaveType}>
-                <SelectTrigger id="leaveType" className="w-full">
-                  <SelectValue placeholder="Select leave type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {leave_types.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Controller
+                control={control}
+                name="leaveType"
+                rules={{
+                  validate: (value) =>
+                    value.trim().length > 0 || "Leave type is required.",
+                }}
+                render={({ field, fieldState }) => (
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      field.onBlur();
+                    }}
+                  >
+                    <SelectTrigger
+                      id="leaveType"
+                      className="w-full"
+                      aria-invalid={Boolean(fieldState.error)}
+                      onBlur={field.onBlur}
+                    >
+                      <SelectValue placeholder="Select leave type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {leave_types.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <FieldError errors={[errors.leaveType]} />
             </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="startDate">Start date</FieldLabel>
-                <Input
-                  id="startDate"
-                  type="date"
-                  min={allow_past_dates ? undefined : todayStr}
-                  required
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
-                    if (endDate && e.target.value > endDate) {
-                      setEndDate(e.target.value);
+              <Controller
+                control={control}
+                name="startDate"
+                rules={{
+                  required: "Start date is required.",
+                  validate: (value) => {
+                    const parsed = parseDateValue(value);
+                    if (!parsed) return "Please select a valid start date.";
+                    if (!allow_past_dates && parsed < today) {
+                      return "Start date cannot be in the past.";
                     }
-                  }}
-                />
-              </Field>
+                    return true;
+                  },
+                }}
+                render={({ field, fieldState }) => (
+                  <DatePickerField
+                    id="startDate"
+                    label="Start date"
+                    placeholder="Select start date"
+                    value={field.value}
+                    onChange={(nextStartDate) => {
+                      field.onChange(nextStartDate);
+                      if (
+                        nextStartDate &&
+                        endDateValue &&
+                        nextStartDate > endDateValue
+                      ) {
+                        setValue("endDate", nextStartDate, {
+                          shouldValidate: true,
+                        });
+                      } else if (
+                        touchedFields.endDate ||
+                        isSubmitted ||
+                        endDateValue
+                      ) {
+                        void trigger("endDate");
+                      }
+                    }}
+                    onBlur={field.onBlur}
+                    error={fieldState.error}
+                    minDate={allow_past_dates ? undefined : today}
+                    defaultMonth={today}
+                  />
+                )}
+              />
 
-              <Field>
-                <FieldLabel htmlFor="endDate">End date</FieldLabel>
-                <Input
-                  id="endDate"
-                  type="date"
-                  min={startDate || (allow_past_dates ? undefined : todayStr)}
-                  required
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
-              </Field>
+              <Controller
+                control={control}
+                name="endDate"
+                rules={{
+                  required: "End date is required.",
+                  validate: (value) => {
+                    const parsed = parseDateValue(value);
+                    if (!parsed) return "Please select a valid end date.";
+                    if (!allow_past_dates && parsed < today) {
+                      return "End date cannot be in the past.";
+                    }
+                    if (startDateObj && parsed < startDateObj) {
+                      return "End date cannot be earlier than start date.";
+                    }
+                    return true;
+                  },
+                }}
+                render={({ field, fieldState }) => (
+                  <DatePickerField
+                    id="endDate"
+                    label="End date"
+                    placeholder="Select end date"
+                    value={field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    error={fieldState.error}
+                    minDate={endMinDate}
+                    defaultMonth={startDateObj ?? today}
+                  />
+                )}
+              />
             </div>
 
             {durationDays > 0 && (
@@ -154,18 +372,23 @@ export default function EmployeeApplyLeavePage() {
               </div>
             )}
 
-            <Field>
+            <Field data-invalid={Boolean(errors.description)}>
               <FieldLabel htmlFor="description">Reason</FieldLabel>
               <Textarea
                 id="description"
                 maxLength={max_description_length}
-                required
                 placeholder="Reason for leave..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                aria-invalid={Boolean(errors.description)}
+                {...register(
+                  "description",
+                  getRequiredTextRules("Reason", max_description_length),
+                )}
               />
-              <div className="text-muted-foreground flex justify-end text-xs">
-                {description.length} / {max_description_length}
+              <div className="flex items-start justify-between gap-2">
+                <FieldError errors={[errors.description]} />
+                <div className="text-muted-foreground ml-auto text-xs">
+                  {descriptionValue.length} / {max_description_length}
+                </div>
               </div>
             </Field>
           </FieldGroup>
