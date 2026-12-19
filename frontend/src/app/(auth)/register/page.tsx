@@ -32,6 +32,9 @@ import {
   getNewPasswordRules,
   NAME_MAX_LENGTH,
 } from "@/lib/validations/auth";
+import { useAppDispatch } from "@/store/hooks";
+import { setAuth } from "@/store/slices/authSlice";
+import { getRoleHomePath } from "@/components/providers/AuthProvider";
 
 interface RegisterFormValues {
   name: string;
@@ -42,6 +45,7 @@ interface RegisterFormValues {
 
 export default function RegisterPage() {
   const [serverError, setServerError] = useState("");
+  const dispatch = useAppDispatch();
   const router = useRouter();
 
   const {
@@ -72,10 +76,11 @@ export default function RegisterPage() {
       });
 
       if (response.success) {
+        dispatch(setAuth({ user: response.data.user }));
         toast.success(
           response.message || "Account created. Please sign in to continue.",
         );
-        router.push("/login");
+        router.replace(getRoleHomePath(response.data.user.role));
       }
     } catch (err) {
       const message = applyApiErrors(

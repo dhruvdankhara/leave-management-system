@@ -85,16 +85,21 @@ class Register(View):
         user.set_password(form.cleaned_data.get('password'))
         user.save()
 
-        response_data = {
-            "user": {
-                "email": user.email,
-                "name": user.name,
-                "role": user.role,
-                "is_active": user.is_active,
-            }
-        }
+        token = generate_jwt_token({"email": str(user.email)})
 
-        return APIResponse.success(HTTPStatus.CREATED, "User registered successfully.",  response_data)
+        response = APIResponse.success(
+            HTTPStatus.OK, "Register & Login successful", {"token": token, "user": {
+                "user": {
+                    "id": user.pk,
+                    "email": user.email,
+                    "name": user.name,
+                    "role": user.role,
+                    "is_active": user.is_active,
+                }}}
+        )
+        response.set_cookie(key="token", value=token,
+                            httponly=True, samesite="Strict")
+        return response
 
 
 @method_decorator(ParseBodyToJson(), name="dispatch")
@@ -131,7 +136,8 @@ class Login(View):
                 "id": user.pk,
                 "name": user.name,  # type: ignore
                 "email": user.email,
-                "role": user.role  # type: ignore
+                "role": user.role,  # type: ignore
+                "is_active": user.is_active,
             }})
         response.set_cookie(key="token", value=token,
                             httponly=True, samesite="Strict")

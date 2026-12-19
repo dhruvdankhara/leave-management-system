@@ -95,12 +95,7 @@ export interface UpdateProfilePayload {
 }
 
 export interface RegisterApiResponseType {
-  user: {
-    email: string;
-    name: string;
-    role: string;
-    is_active: boolean;
-  };
+  user: AuthUserType;
 }
 
 export interface LoginPayload {
