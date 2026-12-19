@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRightIcon, CheckIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FilterBar } from "@/components/FilterBar";
@@ -28,6 +28,11 @@ import {
 import { formatDisplayDate, formatLeaveTypeLabel } from "@/lib/leave-utils";
 import { useAppSelector } from "@/store/hooks";
 import { ManagerDashboardType } from "@/types/api";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useLeaveSelection } from "@/hooks/use-leave-selection";
+import { BulkApproveLeavesDialog } from "@/components/BulkApproveLeavesDialog";
+import { BulkRejectLeavesDialog } from "@/components/BulkRejectLeavesDialog";
+import { BulkSelectionBar } from "@/components/BulkSelectionBar";
 
 export default function ManagerDashboardPage() {
   const leaveTypes = useAppSelector(
@@ -45,6 +50,25 @@ export default function ManagerDashboardPage() {
   const [year, setYear] = useState("ALL");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [bulkApproveOpen, setBulkApproveOpen] = useState(false);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+
+  const pendingLeaves = useMemo(
+    () => dashboard?.recent_pending_leaves ?? [],
+    [dashboard?.recent_pending_leaves],
+  );
+  const {
+    selectedLeaves,
+    selectedCount,
+    totalSelectable,
+    hasSelectable,
+    hasSelection,
+    allSelected,
+    isSelected,
+    toggleAll,
+    toggleRow,
+    clearSelection,
+  } = useLeaveSelection(pendingLeaves);
 
   const fetchDashboard = useCallback(async () => {
     setIsLoading(true);
@@ -56,12 +80,13 @@ export default function ManagerDashboardPage() {
         end_date: endDate,
       });
       setDashboard(response.data);
+      clearSelection();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to load manager dashboard."));
     } finally {
       setIsLoading(false);
     }
-  }, [month, year, startDate, endDate]);
+  }, [month, year, startDate, endDate, clearSelection]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -96,7 +121,7 @@ export default function ManagerDashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasSelection ? "pb-16" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Manager Dashboard</h1>
         <Button variant="outline" onClick={fetchDashboard} disabled={isLoading}>
@@ -170,7 +195,14 @@ export default function ManagerDashboardPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Select all pending leave requests"
+                      checked={allSelected}
+                      disabled={!hasSelectable}
+                      onCheckedChange={(checked) => toggleAll(checked === true)}
+                    />
+                  </TableHead>
                   <TableHead>Employee</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Dates</TableHead>
@@ -182,14 +214,14 @@ export default function ManagerDashboardPage() {
               <TableBody>
                 {dashboard.recent_pending_leaves.map((leave) => (
                   <TableRow key={leave.id}>
-                    <TableCell className="font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLeave(leave)}
-                        className="hover:underline"
-                      >
-                        {leave.id}
-                      </button>
+                    <TableCell>
+                      <Checkbox
+                        aria-label={`Select leave request for ${leave.user.name}`}
+                        checked={isSelected(leave.id)}
+                        onCheckedChange={(checked) =>
+                          toggleRow(leave.id, checked === true)
+                        }
+                      />
                     </TableCell>
                     <TableCell>
                       <Link
@@ -215,6 +247,13 @@ export default function ManagerDashboardPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setSelectedLeave(leave)}
+                        >
+                          View
+                        </Button>
                         <Button
                           size="sm"
                           onClick={() => handleApprove(leave.id)}
@@ -243,6 +282,46 @@ export default function ManagerDashboardPage() {
           )}
         </div>
       </div>
+
+      <BulkSelectionBar
+        selectedCount={selectedCount}
+        totalSelectable={totalSelectable}
+        onClear={clearSelection}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => setBulkApproveOpen(true)}
+            >
+              Approve Selected
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setBulkRejectOpen(true)}
+            >
+              Reject Selected
+            </Button>
+          </>
+        }
+      />
+
+      <BulkApproveLeavesDialog
+        open={bulkApproveOpen}
+        leaves={selectedLeaves}
+        onClose={() => setBulkApproveOpen(false)}
+        onApproved={fetchDashboard}
+      />
+
+      <BulkRejectLeavesDialog
+        open={bulkRejectOpen}
+        leaves={selectedLeaves}
+        onClose={() => setBulkRejectOpen(false)}
+        onRejected={fetchDashboard}
+      />
 
       <LeaveDetailsDialog
         leave={selectedLeave}

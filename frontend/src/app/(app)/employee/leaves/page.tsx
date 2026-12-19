@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
+import { BulkCancelLeavesDialog } from "@/components/BulkCancelLeavesDialog";
+import { BulkSelectionBar } from "@/components/BulkSelectionBar";
 import { CancelLeaveDialog } from "@/components/CancelLeaveDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { FilterBar } from "@/components/FilterBar";
@@ -13,6 +15,7 @@ import {
 } from "@/components/LeaveDetailsDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -22,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useLeaveSelection } from "@/hooks/use-leave-selection";
 import { getApiErrorMessage, getEmployeeLeavesApi } from "@/lib/api/client";
 import {
   formatDisplayDate,
@@ -46,7 +50,8 @@ export default function EmployeeLeavesPage() {
   const [selectedLeave, setSelectedLeave] = useState<LeaveDetailItem | null>(
     null,
   );
-  const [cancelLeaveId, setCancelLeaveId] = useState<number | null>(null);
+  const [cancelLeave, setCancelLeave] = useState<LeaveDetailItem | null>(null);
+  const [bulkCancelOpen, setBulkCancelOpen] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [leaveTypeFilter, setLeaveTypeFilter] = useState("ALL");
@@ -57,6 +62,19 @@ export default function EmployeeLeavesPage() {
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(paginationConfig.default_page_size);
+
+  const {
+    selectedLeaves,
+    selectedCount,
+    totalSelectable,
+    hasSelectable,
+    hasSelection,
+    allSelected,
+    isSelected,
+    toggleAll,
+    toggleRow,
+    clearSelection,
+  } = useLeaveSelection(leaves);
 
   const fetchLeaves = useCallback(async () => {
     setIsLoading(true);
@@ -74,6 +92,7 @@ export default function EmployeeLeavesPage() {
       });
       setLeaves(response.data?.leaves ?? []);
       setPagination(response.data?.pagination ?? null);
+      clearSelection();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to load leaves"));
     } finally {
@@ -89,6 +108,7 @@ export default function EmployeeLeavesPage() {
     year,
     startDate,
     endDate,
+    clearSelection,
   ]);
 
   useEffect(() => {
@@ -116,10 +136,11 @@ export default function EmployeeLeavesPage() {
     setStartDate("");
     setEndDate("");
     setPage(1);
+    clearSelection();
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasSelection ? "pb-16" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">My Leaves</h1>
         <div className="flex items-center gap-2">
@@ -206,7 +227,14 @@ export default function EmployeeLeavesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Select all pending leave requests"
+                      checked={allSelected}
+                      disabled={!hasSelectable}
+                      onCheckedChange={(checked) => toggleAll(checked === true)}
+                    />
+                  </TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Dates</TableHead>
                   <TableHead>Duration</TableHead>
@@ -217,55 +245,71 @@ export default function EmployeeLeavesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {leaves.map((leave) => (
-                  <TableRow key={leave.id}>
-                    <TableCell className="font-bold">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLeave(leave)}
-                        className="hover:underline"
-                      >
-                        {leave.id}
-                      </button>
-                    </TableCell>
-                    <TableCell>
-                      {formatLeaveTypeLabel(leave.leave_type, leave_types)}
-                    </TableCell>
-                    <TableCell>
-                      <p>{formatDisplayDate(leave.start_date)}</p>
-                      <p>{formatDisplayDate(leave.end_date)}</p>
-                    </TableCell>
-                    <TableCell>{leave.duration} days </TableCell>
-                    <TableCell className="max-w-xs truncate">
-                      {leave.description}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getStatusBadgeVariant(leave.status)}>
-                        {formatLeaveStatusLabel(leave.status, leave_statuses)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{formatDisplayDate(leave.created_at)}</TableCell>
-                    <TableCell className="text-right">
-                      {leave.status === LEAVE_STATUS.PENDING ? (
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => setCancelLeaveId(leave.id)}
-                        >
-                          Cancel
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setSelectedLeave(leave)}
-                        >
-                          View
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {leaves.map((leave) => {
+                  const isPending = leave.status === LEAVE_STATUS.PENDING;
+
+                  return (
+                    <TableRow key={leave.id}>
+                      <TableCell>
+                        <Checkbox
+                          aria-label="Select leave request"
+                          checked={isPending && isSelected(leave.id)}
+                          disabled={!isPending}
+                          onCheckedChange={(checked) =>
+                            toggleRow(leave.id, checked === true)
+                          }
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {formatLeaveTypeLabel(leave.leave_type, leave_types)}
+                      </TableCell>
+                      <TableCell>
+                        <p>{formatDisplayDate(leave.start_date)}</p>
+                        <p>{formatDisplayDate(leave.end_date)}</p>
+                      </TableCell>
+                      <TableCell>{leave.duration} days</TableCell>
+                      <TableCell className="max-w-xs truncate">
+                        {leave.description}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getStatusBadgeVariant(leave.status)}>
+                          {formatLeaveStatusLabel(leave.status, leave_statuses)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {formatDisplayDate(leave.created_at)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {isPending ? (
+                          <div className="inline-flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedLeave(leave)}
+                            >
+                              View
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setCancelLeave(leave)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedLeave(leave)}
+                          >
+                            View
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
 
@@ -282,14 +326,37 @@ export default function EmployeeLeavesPage() {
         )}
       </div>
 
+      <BulkSelectionBar
+        selectedCount={selectedCount}
+        totalSelectable={totalSelectable}
+        onClear={clearSelection}
+        actions={
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={() => setBulkCancelOpen(true)}
+          >
+            Cancel Selected
+          </Button>
+        }
+      />
+
+      <BulkCancelLeavesDialog
+        open={bulkCancelOpen}
+        leaves={selectedLeaves}
+        onClose={() => setBulkCancelOpen(false)}
+        onCancelled={fetchLeaves}
+      />
+
       <LeaveDetailsDialog
         leave={selectedLeave}
         onClose={() => setSelectedLeave(null)}
       />
 
       <CancelLeaveDialog
-        leaveId={cancelLeaveId}
-        onClose={() => setCancelLeaveId(null)}
+        leave={cancelLeave}
+        onClose={() => setCancelLeave(null)}
         onCancelled={fetchLeaves}
       />
     </div>

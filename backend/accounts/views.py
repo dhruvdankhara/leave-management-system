@@ -88,14 +88,14 @@ class Register(View):
         token = generate_jwt_token({"email": str(user.email)})
 
         response = APIResponse.success(
-            HTTPStatus.OK, "Register & Login successful", {"token": token, "user": {
-                "user": {
-                    "id": user.pk,
-                    "email": user.email,
-                    "name": user.name,
-                    "role": user.role,
-                    "is_active": user.is_active,
-                }}}
+            HTTPStatus.OK, "Register & Login successful", {"token": token,
+                                                           "user": {
+                                                               "id": user.pk,
+                                                               "email": user.email,
+                                                               "name": user.name,
+                                                               "role": user.role,
+                                                               "is_active": user.is_active,
+                                                           }}
         )
         response.set_cookie(key="token", value=token,
                             httponly=True, samesite="Strict")

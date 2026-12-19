@@ -60,9 +60,7 @@ export function LeaveDetailsDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>
-            Leave Details <Badge variant={"outline"}>ID: {leave?.id}</Badge>
-          </DialogTitle>
+          <DialogTitle>Leave Details</DialogTitle>
         </DialogHeader>
 
         {leave && (

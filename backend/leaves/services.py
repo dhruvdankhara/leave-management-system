@@ -2,6 +2,7 @@ from django.db.models import Q, Sum, Count
 from django.utils import timezone
 from accounts.utils import send_templated_email, resolve_date_filters
 from leaves.models import Leave
+from datetime import date
 
 ANNUAL_LEAVE_LIMIT = 20
 MAX_DESCRIPTION_LENGTH = 500
@@ -184,3 +185,50 @@ def send_leave_status_email(leave):
         },
         recipient_list=[leave.user_id.email],
     )
+
+
+def parse_leave_ids(raw_ids):
+    if not isinstance(raw_ids, list) or len(raw_ids) == 0:
+        return None, "Please select at least one leave request."
+
+    parsed_ids = []
+    seen = set()
+    for item in raw_ids:
+        if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+            return None, "Invalid leave selection."
+        if item not in seen:
+            seen.add(item)
+            parsed_ids.append(item)
+
+    return parsed_ids, None
+
+
+def format_bulk_skipped_item(leave, reason, include_details=True):
+    item = {
+        "id": leave.id,
+        "reason": reason,
+    }
+    if include_details:
+        item["employee_name"] = leave.user_id.name
+        item["leave_type"] = leave.leave_type
+        item["start_date"] = leave.start_date.isoformat()
+        item["end_date"] = leave.end_date.isoformat()
+    return item
+
+
+def send_bulk_leave_status_emails(leaves):
+    failed_count = 0
+    for leave in leaves:
+        try:
+            send_leave_status_email(leave)
+        except Exception:
+            failed_count += 1
+    return failed_count
+
+
+def format_skipped_reason_line(item):
+    if item.get("employee_name") and item.get("start_date") and item.get("end_date"):
+        start = format_leave_date(date.fromisoformat(item["start_date"]))
+        end = format_leave_date(date.fromisoformat(item["end_date"]))
+        return f"{item['employee_name']} ({start} – {end}): {item['reason']}"
+    return item["reason"]

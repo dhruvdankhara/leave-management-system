@@ -186,7 +186,7 @@ export default function AdminUserDetailPage() {
           </Button>
           <div>
             <h1 className="text-2xl font-bold">
-              {targetUser ? targetUser.name : `User #${params.id}`}
+              {targetUser ? targetUser.name : isLoading ? "Loading..." : "User"}
             </h1>
             {targetUser && (
               <p className="text-muted-foreground text-sm">
@@ -349,27 +349,18 @@ export default function AdminUserDetailPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>ID</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Dates</TableHead>
                     <TableHead>Duration</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Applied</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {detail.leaves.map((leave) => (
                     <TableRow key={leave.id}>
-                      <TableCell className="font-bold">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLeave(leave)}
-                          className="hover:underline"
-                        >
-                          {leave.id}
-                        </button>
-                      </TableCell>
                       <TableCell>
                         {formatLeaveTypeLabel(leave.leave_type, leave_types)}
                       </TableCell>
@@ -388,6 +379,15 @@ export default function AdminUserDetailPage() {
                       </TableCell>
                       <TableCell>
                         {formatDisplayDate(leave.created_at)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedLeave(leave)}
+                        >
+                          View
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}

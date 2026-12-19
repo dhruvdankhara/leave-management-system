@@ -235,7 +235,6 @@ export default function AdminUsersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Role</TableHead>
@@ -253,7 +252,6 @@ export default function AdminUsersPage() {
 
                   return (
                     <TableRow key={u.id}>
-                      <TableCell className="font-semibold">{u.id}</TableCell>
                       <TableCell className="font-semibold">
                         <Link
                           href={`/admin/users/${u.id}`}

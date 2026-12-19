@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { ConstraintOption } from "@/types/api";
+import { BulkLeaveSkippedItem, ConstraintOption } from "@/types/api";
 import { LEAVE_STATUS } from "@/types/constrains";
 
 export function getStatusBadgeVariant(status: string) {
@@ -51,4 +51,30 @@ export function formatDisplayDate(
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return format(date, "dd MMM, yyyy");
+}
+
+export function formatDateRangeLabel(
+  startDate: string,
+  endDate: string,
+): string {
+  const start = formatDisplayDate(startDate);
+  const end = formatDisplayDate(endDate);
+  return `${start} – ${end}`;
+}
+
+export function formatBulkSkippedDescription(
+  skipped: BulkLeaveSkippedItem[],
+): string | undefined {
+  if (!skipped.length) return undefined;
+  const lines = skipped.slice(0, 3).map((item) => {
+    if (item.employee_name && item.start_date && item.end_date) {
+      return `${item.employee_name} (${formatDateRangeLabel(item.start_date, item.end_date)}): ${item.reason}`;
+    }
+    return item.reason;
+  });
+  const remaining = skipped.length - lines.length;
+  if (remaining > 0) {
+    lines.push(`+${remaining} more`);
+  }
+  return lines.join(" · ");
 }

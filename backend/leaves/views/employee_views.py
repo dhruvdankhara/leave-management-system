@@ -10,9 +10,13 @@ from leaves.models import Leave
 from leaves.services import (
     ANNUAL_LEAVE_LIMIT,
     apply_leave_filters,
+    format_bulk_skipped_item,
+    format_skipped_reason_line,
     get_used_annual_leaves,
+    parse_leave_ids,
     serialize_leave,
 )
+from django.db import transaction
 
 
 @method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
@@ -99,6 +103,97 @@ class CancelLeaveView(View):
             HTTPStatus.OK,
             "Leave cancelled successfully.",
             response_data,
+        )
+
+
+@method_decorator([token_required(), role_required(User.Role.EMPLOYEE)], name="dispatch")
+class BulkCancelLeavesView(View):
+    @method_decorator(ParseBodyToJson())
+    def post(self, request):
+        data = request.parsed_body
+        leave_ids, err = parse_leave_ids(data.get("leave_ids"))
+        if err:
+            return APIResponse.error(HTTPStatus.BAD_REQUEST, err, {"leave_ids": [err]})
+
+        cancelled_leaves = []
+        skipped = []
+
+        with transaction.atomic():
+            leaves = list(
+                Leave.objects.select_for_update(of=("self",))
+                .select_related("reviewed_by")
+                .filter(id__in=leave_ids)
+                .order_by("start_date", "created_at", "id")
+            )
+            if not leaves:
+                return APIResponse.error(
+                    HTTPStatus.NOT_FOUND, "No matching leave requests found."
+                )
+
+            own_leaves = [
+                leave for leave in leaves if leave.user_id_id == request.user.id  # type: ignore
+            ]
+            if not own_leaves:
+                return APIResponse.error(
+                    HTTPStatus.FORBIDDEN, "You can only cancel your own leaves."
+                )
+
+            found_ids = {leave.pk for leave in leaves}
+            for missing_id in leave_ids:  # type: ignore
+                if missing_id not in found_ids:
+                    skipped.append(
+                        {"id": missing_id, "reason": "Leave request not found."}
+                    )
+
+            for leave in leaves:
+                if leave.user_id_id != request.user.id:  # type: ignore
+                    skipped.append(
+                        format_bulk_skipped_item(
+                            leave,
+                            "You can only cancel your own leave.",
+                            include_details=False,
+                        )
+                    )
+                    continue
+
+                if leave.status != Leave.LeaveStatus.PENDING:
+                    skipped.append(
+                        format_bulk_skipped_item(
+                            leave,
+                            "Only pending leaves can be cancelled.",
+                            include_details=False,
+                        )
+                    )
+                    continue
+
+                leave.status = Leave.LeaveStatus.CANCELLED
+                leave.save()
+                cancelled_leaves.append(serialize_leave(leave))
+
+        if not cancelled_leaves:
+            return APIResponse.error(
+                HTTPStatus.BAD_REQUEST,
+                "No selected leaves could be cancelled.",
+                {"skipped": [format_skipped_reason_line(
+                    item) for item in skipped]},
+            )
+
+        cancelled_count = len(cancelled_leaves)
+        skipped_count = len(skipped)
+        noun = "leave" if cancelled_count == 1 else "leaves"
+        message = f"{cancelled_count} {noun} cancelled successfully."
+        if skipped_count:
+            message = f"{cancelled_count} {noun} cancelled. {skipped_count} skipped."
+
+        return APIResponse.success(
+            HTTPStatus.OK,
+            message,
+            {
+                "cancelled_leaves": cancelled_leaves,
+                "cancelled_count": cancelled_count,
+                "skipped": skipped,
+                "skipped_count": skipped_count,
+            },
         )
 
 

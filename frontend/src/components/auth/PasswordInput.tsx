@@ -17,10 +17,7 @@ export function PasswordInput({
 
   return (
     <InputGroup className={className}>
-      <InputGroupInput
-        type={showPassword ? "text" : "password"}
-        {...props}
-      />
+      <InputGroupInput type={showPassword ? "text" : "password"} {...props} />
       <InputGroupAddon align="inline-end">
         <InputGroupButton
           size="icon-xs"

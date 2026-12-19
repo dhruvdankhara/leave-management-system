@@ -146,7 +146,6 @@ export default function ManagerEmployeesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Status</TableHead>
@@ -157,7 +156,6 @@ export default function ManagerEmployeesPage() {
               <TableBody>
                 {employees.map((employee) => (
                   <TableRow key={employee.id}>
-                    <TableCell className="font-bold">{employee.id}</TableCell>
                     <TableCell className="font-semibold">
                       <Link
                         href={`/manager/employees/${employee.id}`}

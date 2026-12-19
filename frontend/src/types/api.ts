@@ -319,4 +319,36 @@ export interface ManagerEmployeeStatsApiType {
   pagination: PaginationMeta;
 }
 
+export interface BulkLeaveSkippedItem {
+  id: number;
+  employee_name?: string;
+  leave_type?: LeaveType | string;
+  start_date?: string;
+  end_date?: string;
+  reason: string;
+}
+
+export interface BulkApproveLeavesResponseType {
+  approved_leaves: ManagerLeaveType[];
+  approved_count: number;
+  skipped: BulkLeaveSkippedItem[];
+  skipped_count: number;
+  email_failed_count?: number;
+}
+
+export interface BulkRejectLeavesResponseType {
+  rejected_leaves: ManagerLeaveType[];
+  rejected_count: number;
+  skipped: BulkLeaveSkippedItem[];
+  skipped_count: number;
+  email_failed_count?: number;
+}
+
+export interface BulkCancelLeavesResponseType {
+  cancelled_leaves: EmployeeLeaveType[];
+  cancelled_count: number;
+  skipped: BulkLeaveSkippedItem[];
+  skipped_count: number;
+}
+
 export type LeavesType = ManagerLeaveType;

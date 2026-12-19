@@ -10,6 +10,9 @@ import {
   ApplyLeaveResponseType,
   AssignableRoleType,
   AssignRoleResponseType,
+  BulkApproveLeavesResponseType,
+  BulkCancelLeavesResponseType,
+  BulkRejectLeavesResponseType,
   CancelLeaveResponseType,
   ConstraintsType,
   DateFilterParams,
@@ -107,6 +110,23 @@ export function getApiErrorMessage(
   }
 
   return fallback;
+}
+
+export function getApiSkippedMessages(error: unknown): string[] {
+  if (!error || typeof error !== "object") {
+    return [];
+  }
+
+  const err = error as Partial<ApiErrorResponse>;
+  const skipped = err.errors?.skipped;
+  if (!Array.isArray(skipped)) {
+    return [];
+  }
+
+  return skipped.filter(
+    (item): item is string =>
+      typeof item === "string" && item.trim().length > 0,
+  );
 }
 
 export const getConstraintsApi = async (): Promise<
@@ -273,6 +293,16 @@ export const cancelLeaveApi = async (
   return response.data;
 };
 
+export const bulkCancelLeavesApi = async (
+  leaveIds: number[],
+): Promise<ApiResponse<BulkCancelLeavesResponseType>> => {
+  const response = await api.post<ApiResponse<BulkCancelLeavesResponseType>>(
+    "/employee/leaves/bulk-cancel/",
+    { leave_ids: leaveIds },
+  );
+  return response.data;
+};
+
 export const getEmployeeDashboardApi = async (
   params?: DateFilterParams,
 ): Promise<ApiResponse<EmployeeDashboardType>> => {
@@ -309,6 +339,27 @@ export const rejectLeaveApi = async (
   const response = await api.post<ApiResponse<ManagerLeaveActionResponseType>>(
     `/manager/leaves/${leaveId}/reject/`,
     { rejection_reason },
+  );
+  return response.data;
+};
+
+export const bulkApproveLeavesApi = async (
+  leaveIds: number[],
+): Promise<ApiResponse<BulkApproveLeavesResponseType>> => {
+  const response = await api.post<ApiResponse<BulkApproveLeavesResponseType>>(
+    "/manager/leaves/bulk-approve/",
+    { leave_ids: leaveIds },
+  );
+  return response.data;
+};
+
+export const bulkRejectLeavesApi = async (
+  leaveIds: number[],
+  rejection_reason: string,
+): Promise<ApiResponse<BulkRejectLeavesResponseType>> => {
+  const response = await api.post<ApiResponse<BulkRejectLeavesResponseType>>(
+    "/manager/leaves/bulk-reject/",
+    { leave_ids: leaveIds, rejection_reason },
   );
   return response.data;
 };

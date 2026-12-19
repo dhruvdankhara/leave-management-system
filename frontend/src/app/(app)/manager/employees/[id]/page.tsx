@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeftIcon, CheckIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { BulkApproveLeavesDialog } from "@/components/BulkApproveLeavesDialog";
+import { BulkRejectLeavesDialog } from "@/components/BulkRejectLeavesDialog";
+import { BulkSelectionBar } from "@/components/BulkSelectionBar";
 import { DataPagination } from "@/components/DataPagination";
 import { FilterBar } from "@/components/FilterBar";
 import {
@@ -15,6 +18,7 @@ import { RejectLeaveDialog } from "@/components/RejectLeaveDialog";
 import { StatCard } from "@/components/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -23,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useLeaveSelection } from "@/hooks/use-leave-selection";
 import {
   approveLeaveApi,
   getApiErrorMessage,
@@ -64,6 +69,22 @@ export default function ManagerEmployeeDetailPage() {
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(paginationConfig.default_page_size);
+  const [bulkApproveOpen, setBulkApproveOpen] = useState(false);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+
+  const employeeLeaves = useMemo(() => data?.leaves ?? [], [data?.leaves]);
+  const {
+    selectedLeaves,
+    selectedCount,
+    totalSelectable,
+    hasSelectable,
+    hasSelection,
+    allSelected,
+    isSelected,
+    toggleAll,
+    toggleRow,
+    clearSelection,
+  } = useLeaveSelection(employeeLeaves);
 
   const fetchStats = useCallback(async () => {
     if (!Number.isFinite(employeeId)) return;
@@ -81,6 +102,7 @@ export default function ManagerEmployeeDetailPage() {
         end_date: endDate,
       });
       setData(response.data);
+      clearSelection();
     } catch (err) {
       toast.error(
         getApiErrorMessage(err, "Failed to fetch employee leave statistics"),
@@ -99,6 +121,7 @@ export default function ManagerEmployeeDetailPage() {
     year,
     startDate,
     endDate,
+    clearSelection,
   ]);
 
   useEffect(() => {
@@ -144,9 +167,15 @@ export default function ManagerEmployeeDetailPage() {
   }
 
   const employee = data?.employee;
+  const selectedLeaveItems: LeaveDetailItem[] = selectedLeaves.map((leave) => ({
+    ...leave,
+    user: employee
+      ? { id: employee.id, name: employee.name, email: employee.email }
+      : undefined,
+  }));
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasSelection ? "pb-16" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col items-start gap-3">
           <Button variant="outline" size="sm" asChild>
@@ -158,7 +187,11 @@ export default function ManagerEmployeeDetailPage() {
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold">
               <span>
-                {employee ? employee.name : `Employee #${params.id}`}{" "}
+                {employee
+                  ? employee.name
+                  : isLoading
+                    ? "Loading..."
+                    : "Employee"}{" "}
               </span>
               <Badge
                 variant={
@@ -265,7 +298,16 @@ export default function ManagerEmployeeDetailPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>ID</TableHead>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        aria-label="Select all pending leave requests"
+                        checked={allSelected}
+                        disabled={!hasSelectable}
+                        onCheckedChange={(checked) =>
+                          toggleAll(checked === true)
+                        }
+                      />
+                    </TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Dates</TableHead>
                     <TableHead>Duration</TableHead>
@@ -276,71 +318,86 @@ export default function ManagerEmployeeDetailPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.leaves.map((leave) => (
-                    <TableRow key={leave.id}>
-                      <TableCell className="font-bold">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLeave(leave)}
-                          className="hover:underline"
-                        >
-                          {leave.id}
-                        </button>
-                      </TableCell>
-                      <TableCell>
-                        {formatLeaveTypeLabel(leave.leave_type, leave_types)}
-                      </TableCell>
-                      <TableCell>
-                        <p>{formatDisplayDate(leave.start_date)}</p>
-                        <p>{formatDisplayDate(leave.end_date)}</p>
-                      </TableCell>
-                      <TableCell>{leave.duration} days</TableCell>
-                      <TableCell className="max-w-xs">
-                        <p className="truncate">{leave.description}</p>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getStatusBadgeVariant(leave.status)}>
-                          {formatLeaveStatusLabel(leave.status, leave_statuses)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {formatDisplayDate(leave.created_at)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {leave.status === LEAVE_STATUS.PENDING ? (
-                          <div className="inline-flex items-center gap-2">
+                  {data.leaves.map((leave) => {
+                    const isPending = leave.status === LEAVE_STATUS.PENDING;
+
+                    return (
+                      <TableRow key={leave.id}>
+                        <TableCell>
+                          <Checkbox
+                            aria-label="Select leave request"
+                            checked={isPending && isSelected(leave.id)}
+                            disabled={!isPending}
+                            onCheckedChange={(checked) =>
+                              toggleRow(leave.id, checked === true)
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {formatLeaveTypeLabel(leave.leave_type, leave_types)}
+                        </TableCell>
+                        <TableCell>
+                          <p>{formatDisplayDate(leave.start_date)}</p>
+                          <p>{formatDisplayDate(leave.end_date)}</p>
+                        </TableCell>
+                        <TableCell>{leave.duration} days</TableCell>
+                        <TableCell className="max-w-xs">
+                          <p className="truncate">{leave.description}</p>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={getStatusBadgeVariant(leave.status)}>
+                            {formatLeaveStatusLabel(
+                              leave.status,
+                              leave_statuses,
+                            )}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {formatDisplayDate(leave.created_at)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {isPending ? (
+                            <div className="inline-flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setSelectedLeave(leave)}
+                              >
+                                View
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => handleApprove(leave.id)}
+                                disabled={approvingId === leave.id}
+                              >
+                                <CheckIcon className="size-3.5" />
+                                {approvingId === leave.id
+                                  ? "Approving..."
+                                  : "Approve"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => setRejectLeaveId(leave.id)}
+                                disabled={approvingId === leave.id}
+                              >
+                                <XIcon className="size-3.5" />
+                                Reject
+                              </Button>
+                            </div>
+                          ) : (
                             <Button
+                              variant="ghost"
                               size="sm"
-                              onClick={() => handleApprove(leave.id)}
-                              disabled={approvingId === leave.id}
+                              onClick={() => setSelectedLeave(leave)}
                             >
-                              <CheckIcon className="size-3.5" />
-                              {approvingId === leave.id
-                                ? "Approving..."
-                                : "Approve"}
+                              View
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => setRejectLeaveId(leave.id)}
-                              disabled={approvingId === leave.id}
-                            >
-                              <XIcon className="size-3.5" />
-                              Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedLeave(leave)}
-                          >
-                            View
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
 
@@ -357,6 +414,46 @@ export default function ManagerEmployeeDetailPage() {
           )}
         </div>
       </div>
+
+      <BulkSelectionBar
+        selectedCount={selectedCount}
+        totalSelectable={totalSelectable}
+        onClear={clearSelection}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => setBulkApproveOpen(true)}
+            >
+              Approve Selected
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setBulkRejectOpen(true)}
+            >
+              Reject Selected
+            </Button>
+          </>
+        }
+      />
+
+      <BulkApproveLeavesDialog
+        open={bulkApproveOpen}
+        leaves={selectedLeaveItems}
+        onClose={() => setBulkApproveOpen(false)}
+        onApproved={fetchStats}
+      />
+
+      <BulkRejectLeavesDialog
+        open={bulkRejectOpen}
+        leaves={selectedLeaveItems}
+        onClose={() => setBulkRejectOpen(false)}
+        onRejected={fetchStats}
+      />
 
       <LeaveDetailsDialog
         leave={selectedLeave}

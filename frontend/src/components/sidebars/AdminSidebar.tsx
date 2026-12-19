@@ -2,11 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboardIcon,
-  UserRoundIcon,
-  UsersIcon,
-} from "lucide-react";
+import { LayoutDashboardIcon, UserRoundIcon, UsersIcon } from "lucide-react";
 import { NavUser } from "@/components/nav-user";
 import {
   Sidebar,

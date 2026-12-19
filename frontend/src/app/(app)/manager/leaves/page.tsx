@@ -7,6 +7,7 @@ import {
   MoreVerticalIcon,
   RefreshCwIcon,
   XIcon,
+  EyeIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { DataPagination } from "@/components/DataPagination";
@@ -53,6 +54,11 @@ import {
   PaginationMeta,
 } from "@/types/api";
 import { LEAVE_STATUS } from "@/types/constrains";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useLeaveSelection } from "@/hooks/use-leave-selection";
+import { BulkApproveLeavesDialog } from "@/components/BulkApproveLeavesDialog";
+import { BulkRejectLeavesDialog } from "@/components/BulkRejectLeavesDialog";
+import { BulkSelectionBar } from "@/components/BulkSelectionBar";
 
 export default function ManagerLeavesPage() {
   const {
@@ -83,6 +89,21 @@ export default function ManagerLeavesPage() {
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(paginationConfig.default_page_size);
+  const [bulkApproveOpen, setBulkApproveOpen] = useState(false);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+
+  const {
+    selectedLeaves,
+    selectedCount,
+    totalSelectable,
+    hasSelectable,
+    hasSelection,
+    allSelected,
+    isSelected,
+    toggleAll,
+    toggleRow,
+    clearSelection,
+  } = useLeaveSelection(leaves);
 
   useEffect(() => {
     (async () => {
@@ -118,6 +139,7 @@ export default function ManagerLeavesPage() {
       });
       setLeaves(response.data?.leaves ?? []);
       setPagination(response.data?.pagination ?? null);
+      clearSelection();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to fetch leave requests"));
     } finally {
@@ -134,6 +156,7 @@ export default function ManagerLeavesPage() {
     year,
     startDate,
     endDate,
+    clearSelection,
   ]);
 
   useEffect(() => {
@@ -178,10 +201,11 @@ export default function ManagerLeavesPage() {
     setStartDate("");
     setEndDate("");
     setPage(1);
+    clearSelection();
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${hasSelection ? "pb-16" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Leave Requests</h1>
         <Button variant="outline" onClick={fetchLeaves} disabled={isLoading}>
@@ -271,7 +295,14 @@ export default function ManagerLeavesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Select all pending leave requests"
+                      checked={allSelected}
+                      disabled={!hasSelectable}
+                      onCheckedChange={(checked) => toggleAll(checked === true)}
+                    />
+                  </TableHead>
                   <TableHead>Employee</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Dates</TableHead>
@@ -284,18 +315,20 @@ export default function ManagerLeavesPage() {
               </TableHeader>
               <TableBody>
                 {leaves.map((leave) => {
+                  const isPending = leave.status === LEAVE_STATUS.PENDING;
                   const isApprovingThis = approvingId === leave.id;
 
                   return (
                     <TableRow key={leave.id}>
-                      <TableCell className="font-bold">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedLeave(leave)}
-                          className="hover:underline"
-                        >
-                          {leave.id}
-                        </button>
+                      <TableCell>
+                        <Checkbox
+                          aria-label={`Select leave request for ${leave.user.name}`}
+                          checked={isPending && isSelected(leave.id)}
+                          disabled={!isPending}
+                          onCheckedChange={(checked) =>
+                            toggleRow(leave.id, checked === true)
+                          }
+                        />
                       </TableCell>
                       <TableCell>
                         <Link
@@ -339,6 +372,13 @@ export default function ManagerLeavesPage() {
                               <PopoverContent className="w-40">
                                 <PopoverHeader>
                                   <PopoverTitle>Action</PopoverTitle>
+                                  <Button
+                                    variant="ghost"
+                                    onClick={() => setSelectedLeave(leave)}
+                                  >
+                                    <EyeIcon className="size-3" />
+                                    View Details
+                                  </Button>
                                   <Button
                                     onClick={() => handleApprove(leave.id)}
                                     disabled={isApprovingThis}
@@ -388,6 +428,46 @@ export default function ManagerLeavesPage() {
           </>
         )}
       </div>
+
+      <BulkSelectionBar
+        selectedCount={selectedCount}
+        totalSelectable={totalSelectable}
+        onClear={clearSelection}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => setBulkApproveOpen(true)}
+            >
+              Approve Selected
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setBulkRejectOpen(true)}
+            >
+              Reject Selected
+            </Button>
+          </>
+        }
+      />
+
+      <BulkApproveLeavesDialog
+        open={bulkApproveOpen}
+        leaves={selectedLeaves}
+        onClose={() => setBulkApproveOpen(false)}
+        onApproved={fetchLeaves}
+      />
+
+      <BulkRejectLeavesDialog
+        open={bulkRejectOpen}
+        leaves={selectedLeaves}
+        onClose={() => setBulkRejectOpen(false)}
+        onRejected={fetchLeaves}
+      />
 
       <LeaveDetailsDialog
         leave={selectedLeave}

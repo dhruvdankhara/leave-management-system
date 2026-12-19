@@ -25,9 +25,13 @@ const SEGMENT_LABELS: Record<string, string> = {
   profile: "Profile",
 };
 
-function getSegmentLabel(segment: string) {
+function getSegmentLabel(segment: string, previousSegment?: string) {
   if (SEGMENT_LABELS[segment]) return SEGMENT_LABELS[segment];
-  if (/^\d+$/.test(segment)) return `ID: ${segment}`;
+  if (/^\d+$/.test(segment)) {
+    if (previousSegment === "employees") return "Employee Details";
+    if (previousSegment === "users") return "User Details";
+    return "Details";
+  }
   return segment.charAt(0).toUpperCase() + segment.slice(1);
 }
 
@@ -72,7 +76,7 @@ export function PanelHeader({
               subSegments.map((segment, index) => {
                 const isLast = index === subSegments.length - 1;
                 const href = `/${segments.slice(0, index + 2).join("/")}`;
-                const label = getSegmentLabel(segment);
+                const label = getSegmentLabel(segment, subSegments[index - 1]);
 
                 return (
                   <Fragment key={href}>
